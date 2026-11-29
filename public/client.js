@@ -1,5 +1,6 @@
 // HANPAN client: rendering, local movement prediction, interpolation of other players, HUD and audio.
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { getMap, isMap, isReal, isReady, addCity, canPlay, randomMap, groundAt, MAP_LIST, DEFAULT_MAP } from './shared/map.js';
 import { PHYS, NADE_DT, step, stepNade, nadeStart, stanceEye, fitStance, WALL, alongWall, leanOff, wallAt, lowWall, findWall, peekRoom, dirFrom, hits, rayMap, hitbox } from './shared/physics.js';
 import { WEAPONS, EQUIP, PRIMARIES, SIDEARMS } from './shared/weapons.js';
@@ -7,7 +8,7 @@ import { SLOTS, itemsOf, packGear, unpackGear } from './shared/gear.js';
 import { loadProfile, saveProfile, activeKit, loadName, saveName, addRecord, kitGuns } from './profile.js';
 import { makeSoldier, setWeapon, disposeSoldier, outfit, soldierReady } from './soldier.js';
 import { buildGun, buildEquip } from './arsenal.js';
-import { bake, box, dispose } from './models.js';
+import { bake, box, limb, part, ballG, dispose } from './models.js';
 import { snap, closeStudio } from './studio.js';
 import { cityMat, isCityKind, drawCityBox, cityWall, cityRing, landmark, mergeStatic } from './cityscape.js';
 import { loadCity, buildCity, attribution } from './osmcity.js';
@@ -54,11 +55,35 @@ const vmCam = new THREE.PerspectiveCamera(60, 1, 0.01, 10);
 const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false }));
 sky.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(sky.geometry.attributes.position.count * 3), 3));
 scene.add(sky);
-function paintSky(topC, horC) {
+// Sky: horizon-to-top gradient with a glow round the sun, and a slow cloud layer on bright skies.
+function paintSky(topC, horC, sunC, sunP) {
   const p = sky.geometry.attributes.position, col = sky.geometry.attributes.color, top = new THREE.Color(topC), hor = new THREE.Color(horC), c = new THREE.Color();
-  for (let i = 0; i < p.count; i++) { c.copy(hor).lerp(top, Math.pow(Math.max(0, p.getY(i) / 500), 0.55)); col.setXYZ(i, c.r, c.g, c.b); }
+  const glow = new THREE.Color(sunC), sd = new THREE.Vector3(...sunP).normalize(), v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    c.copy(hor).lerp(top, Math.pow(Math.max(0, p.getY(i) / 500), 0.55));
+    const k = Math.max(0, v.fromBufferAttribute(p, i).normalize().dot(sd));
+    c.lerp(glow, Math.pow(k, 8) * 0.35 + Math.pow(k, 120) * 0.6);
+    col.setXYZ(i, c.r, c.g, c.b);
+  }
   col.needsUpdate = true;
+  const lum = top.r * 0.3 + top.g * 0.6 + top.b * 0.1;
+  clouds.visible = lum > 0.12;
+  clouds.material.color.copy(hor).lerp(new THREE.Color(0xffffff), 0.65).lerp(glow, 0.12);
 }
+const clouds = new THREE.Mesh(new THREE.SphereGeometry(470, 48, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({
+  map: ctex(1024, 256, (g, w, h) => {
+    const N = noise(w, h, 160, 5), img = g.createImageData(w, h), d = img.data;
+    for (let y = 0; y < h; y++) {
+      const band = Math.min(1, y / (h * 0.25)) * Math.min(1, (h - y) / (h * 0.35));   // thin out at the top and at the horizon
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x, a = clamp((N[i] - 0.5) * 5, 0, 1) * band, j = i * 4, sh = 255 - a * 40;
+        d[j] = d[j + 1] = sh; d[j + 2] = Math.min(255, sh + 6); d[j + 3] = a * 235;
+      }
+    }
+    g.putImageData(img, 0, 0);
+  }), side: THREE.BackSide, transparent: true, fog: false, depthWrite: false }));
+clouds.geometry.scale(1, 0.35, 1);   // a flat dome, so the clouds lie low over the land
+scene.add(clouds);
 const hemi = new THREE.HemisphereLight(0xdfe9f5, 0x6b5a40, 1.3);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff0d8, 2.8);
@@ -72,8 +97,10 @@ sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
 const flashLight = new THREE.PointLight(0xffc070, 0, 8, 2);
 scene.add(flashLight);
-const vmHemi = new THREE.HemisphereLight(0xffffff, 0x554433, 2.2), vmSun = new THREE.DirectionalLight(0xfff0d8, 2.2);
+const vmHemi = new THREE.HemisphereLight(0xffffff, 0x554433, 1.6), vmSun = new THREE.DirectionalLight(0xfff0d8, 2.2);
 vmSun.position.set(1, 2, 1); vmScene.add(vmHemi, vmSun);
+// Reflections for the gun in your hands: without them metal has nothing to mirror and turns black.
+vmScene.environment = new THREE.PMREMGenerator(R).fromScene(new RoomEnvironment(), 0.04).texture;
 const vmFlashLight = new THREE.PointLight(0xffb050, 0, 2);
 vmScene.add(vmFlashLight);
 
@@ -85,12 +112,41 @@ function ctex(w, h, draw) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
-function speck(g, w, h, n, cols, smax = 3) {
-  for (let i = 0; i < n; i++) {
-    g.fillStyle = cols[Math.random() * cols.length | 0]; g.globalAlpha = Math.random() * 0.5 + 0.2;
-    const s = Math.random() * smax + 1; g.fillRect(Math.random() * w, Math.random() * h, s, s);
+// Soft value noise that wraps at the edges, so textures tile without seams.
+function noise(w, h, cell, oct = 4) {
+  const out = new Float32Array(w * h);
+  let amp = 1, sum = 0;
+  for (let o = 0; o < oct; o++, cell /= 2, amp *= 0.5) {
+    const nx = Math.max(1, Math.round(w / cell)), ny = Math.max(1, Math.round(h / cell)), L = Float32Array.from({ length: nx * ny }, Math.random), sx = nx / w, sy = ny / h;
+    for (let y = 0; y < h; y++) {
+      const fy = y * sy, y0 = fy | 0, ty = fy - y0, vy = ty * ty * (3 - 2 * ty), r0 = y0 % ny * nx, r1 = (y0 + 1) % ny * nx;
+      for (let x = 0; x < w; x++) {
+        const fx = x * sx, x0 = fx | 0, tx = fx - x0, vx = tx * tx * (3 - 2 * tx), x1 = (x0 + 1) % nx;
+        const a = L[r0 + x0] + (L[r0 + x1] - L[r0 + x0]) * vx, b = L[r1 + x0] + (L[r1 + x1] - L[r1 + x0]) * vx;
+        out[y * w + x] += (a + (b - a) * vy) * amp;
+      }
+    }
+    sum += amp;
   }
-  g.globalAlpha = 1;
+  for (let i = 0; i < out.length; i++) out[i] /= sum;
+  return out;
+}
+const pick1 = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+function rgba(c) { pick1.clearRect(0, 0, 1, 1); pick1.fillStyle = c; pick1.fillRect(0, 0, 1, 1); const d = pick1.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; }
+// Wear on a surface: soft stains in the given colours plus fine grain. (It used to scatter small squares, which looked like pixel blocks.)
+// n and smax keep their old meaning: how much of the surface is marked, and how big the marks are.
+function speck(g, w, h, n, cols, smax = 3) {
+  const img = g.getImageData(0, 0, w, h), d = img.data;
+  const cover = clamp(n * (1 + smax / 2) ** 2 / (w * h) / cols.length, 0.03, 0.45), t = 0.5 + (0.5 - cover) * 0.6, cell = clamp(smax * 10, 10, w / 2);
+  for (const c of cols) {
+    const [r, gr, b, a] = rgba(c), N = noise(w, h, cell, 4), F = noise(w, h, 6, 2);
+    for (let i = 0, j = 0; i < N.length; i++, j += 4) {
+      const v = (N[i] - 0.5) * 2.4 + 0.5 + (F[i] - 0.5) * 0.6, k = clamp((v - t) / 0.35, 0, 1) * 0.42 * a;
+      if (k) { d[j] += (r - d[j]) * k; d[j + 1] += (gr - d[j + 1]) * k; d[j + 2] += (b - d[j + 2]) * k; }
+    }
+  }
+  for (let j = 0; j < d.length; j += 4) { const k = 1 + (Math.random() - 0.5) * 0.08; d[j] *= k; d[j + 1] *= k; d[j + 2] *= k; }
+  g.putImageData(img, 0, 0);
 }
 const T = {
   concrete: ctex(256, 256, (g, w, h) => {
@@ -109,10 +165,12 @@ const T = {
   sandbag: ctex(256, 128, (g, w, h) => {
     g.fillStyle = '#5f5644'; g.fillRect(0, 0, w, h);
     for (let r = 0; r < 4; r++) for (let i = -1; i < 5; i++) {
-      g.fillStyle = `hsl(42,${22 + Math.random() * 8}%,${50 + Math.random() * 8}%)`;
-      g.beginPath(); g.roundRect(i * 64 + (r % 2) * 32 + 2, r * 32 + 2, 60, 28, 12); g.fill();
+      const x = i * 64 + (r % 2) * 32 + 2, y = r * 32 + 2, L = 48 + Math.random() * 8, gr = g.createLinearGradient(0, y, 0, y + 28);
+      gr.addColorStop(0, `hsl(42,24%,${L + 10}%)`); gr.addColorStop(0.45, `hsl(42,24%,${L}%)`); gr.addColorStop(1, `hsl(40,22%,${L - 16}%)`);
+      g.fillStyle = gr; g.beginPath(); g.roundRect(x, y, 60, 28, 13); g.fill();
+      g.strokeStyle = 'rgba(70,60,40,.35)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x + 8, y + 15); g.quadraticCurveTo(x + 30, y + 11, x + 52, y + 15); g.stroke();
     }
-    speck(g, w, h, 800, ['#5a523f'], 2);
+    speck(g, w, h, 800, ['#5a523f', '#857a5e'], 3);
   }),
   barrier: ctex(256, 128, (g, w, h) => {
     g.fillStyle = '#a3a29a'; g.fillRect(0, 0, w, h); speck(g, w, h, 2500, ['#8a8a85', '#b5b5ad'], 2);
@@ -160,13 +218,15 @@ const T = {
     g.fillStyle = '#2f7d4f'; g.fillRect(0, 0, w, 22); g.fillStyle = '#e0a52a'; g.fillRect(0, h - 16, w, 16);
     speck(g, w, h, 500, ['#c4c8c4', '#f1f3f1'], 2);
   }),
+  petal: ctex(256, 256, (g, w, h) => { g.fillStyle = '#f2a5c0'; g.fillRect(0, 0, w, h); speck(g, w, h, 7000, ['#e07fa3', '#fbd0de', '#d86a92'], 2); }),
+  leaf: ctex(256, 256, (g, w, h) => { g.fillStyle = '#41702f'; g.fillRect(0, 0, w, h); speck(g, w, h, 9000, ['#2c5221', '#5a8a3c', '#24421b', '#6f9a45'], 2); }),
   cloth: ctex(128, 128, (g, w, h) => { for (let x = 0; x < w; x += 32) { g.fillStyle = x % 64 ? '#e8dcc2' : '#b23a2e'; g.fillRect(x, 0, 32, h); } }),
 };
-const groundTex = ([base, ...specks]) => ctex(512, 512, (g, w, h) => {
+const groundTex = ([base, ...specks]) => ctex(1024, 1024, (g, w, h) => {
   g.fillStyle = base; g.fillRect(0, 0, w, h);
-  speck(g, w, h, 9000, specks, 3);
+  speck(g, w, h, 36000, specks, 6);
   g.fillStyle = specks[2]; g.globalAlpha = 0.14;
-  for (let i = 0; i < 40; i++) { g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, rnd(20, 60), rnd(10, 30), Math.random() * 3, 0, 7); g.fill(); }
+  for (let i = 0; i < 70; i++) { g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, rnd(30, 110), rnd(15, 50), Math.random() * 3, 0, 7); g.fill(); }
   g.globalAlpha = 1;
 });
 const containerTex = col => ctex(256, 256, (g, w, h) => {
@@ -175,16 +235,17 @@ const containerTex = col => ctex(256, 256, (g, w, h) => {
   speck(g, w, h, 600, ['rgba(90,50,30,.6)', 'rgba(40,30,20,.5)'], 4);
   g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 8; g.strokeRect(0, 0, w, h);
 });
-const std = o => new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, ...o });
+const std = o => new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, ...(o.map && { bumpMap: o.map, bumpScale: 2 }), ...o });   // the texture doubles as relief, so wear and seams catch the light
 const MAT = {
   crate: std({ map: T.crate }),
   metal: std({ map: T.metal, roughness: 0.6, metalness: 0.3 }), panel: std({ map: T.panel, roughness: 0.7 }), brick: std({ map: T.brick }), stone: std({ map: T.stone }),
-  rock: std({ map: T.rock }), snow: std({ map: T.snow }), wood: std({ map: T.wood }), cloth: std({ map: T.cloth }), tree: std({ map: T.wood }), leaf: std({ color: 0x3f6b2e }),
+  rock: std({ map: T.rock }), snow: std({ map: T.snow }), wood: std({ map: T.wood }), cloth: std({ map: T.cloth }), tree: std({ map: T.wood }), leaf: std({ map: T.leaf, roughness: 0.85 }),
   hull: std({ map: T.hull, roughness: 0.6, metalness: 0.2 }), basalt: std({ map: T.basalt }), lava: new THREE.MeshBasicMaterial({ map: T.lava }), tile: std({ map: T.tile, roughness: 0.7 }),
-  redwood: std({ map: T.redwood, roughness: 0.7 }), plaster: std({ map: T.plaster }), hedge: std({ map: T.hedge }), blossom: std({ map: T.wood }), petal: std({ color: 0xf2a5c0 }),
+  redwood: std({ map: T.redwood, roughness: 0.7 }), plaster: std({ map: T.plaster }), hedge: std({ map: T.hedge }), blossom: std({ map: T.wood }), petal: std({ map: T.petal, roughness: 0.85 }),
   neonM: new THREE.MeshBasicMaterial({ color: 0xff5fb4 }), neonC: new THREE.MeshBasicMaterial({ color: 0x5fe3ff }), neonY: new THREE.MeshBasicMaterial({ color: 0xffd75a }),
   sandbag: std({ map: T.sandbag }), barrier: std({ map: T.barrier }), hoard: std({ map: T.hoard, roughness: 0.7 }), barrel: std({ color: 0x46603d, roughness: 0.55, metalness: 0.35 }),
 };
+const capMat = std({ map: T.concrete, color: 0xc9c4b8 });
 const CONT = ['#8c3b2a', '#2f5d7c', '#4c6b3a'].map(c => std({ map: containerTex(c), roughness: 0.7, metalness: 0.2 }));
 
 function boxGeo(w, h, d, s) {
@@ -197,6 +258,47 @@ const TEXM = { hoard: 4, container: 3, sandbag: 2, barrier: 4, snow: 4, rock: 4,
 const GLOW = /^(neon|screen|lava)/;
 const FIT = new Set(['vend', 'phone', 'screenA', 'screenB']);   // one picture per face
 function fitUV(g) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, i % 4 % 2, i % 4 < 2 ? 1 : 0); }
+// A ring of land round the field: low mesas (peak = false) or mountains. Its inner edge is plain ground, so it meets the floor.
+function farLand(color, peak, groundC) {
+  const A = 192, Rn = 14, r0 = 70, r1 = 230, H = peak ? 58 : 20;
+  const waves = [2, 3, 5, 7, 11, 17, 29].map((f, i) => [f, rnd(0, 6.283), rnd(0.6, 1) / (i + 1) ** (peak ? 0.7 : 0.9)]);
+  const top = new THREE.Color(color).lerp(new THREE.Color(peak ? 0xf2f4f6 : 0xffffff), peak ? 0.3 : 0.08), mid = new THREE.Color(color), low = new THREE.Color(groundC);
+  const pos = [], col = [], idx = [], c = new THREE.Color();
+  for (let i = 0; i <= A; i++) {
+    const a = i / A * Math.PI * 2;
+    let n = 0; for (const [f, ph, amp] of waves) n += Math.sin(a * f + ph) * amp;
+    const crest = clamp(0.55 + n * 0.32, 0.12, 1);
+    for (let j = 0; j <= Rn; j++) {
+      const t = j / Rn, r = r0 + (r1 - r0) * t, rise = t < 0.12 ? 0 : Math.pow(Math.min(1, (t - 0.12) / 0.5), peak ? 1.6 : 2.4);
+      let y = H * crest * rise * (0.8 + 0.2 * Math.sin(a * 37 + j * 1.7));
+      if (!peak) y = Math.min(y, H * 0.75);   // flat tops
+      const jit = j && j < Rn ? rnd(-1.5, 1.5) : 0, ax = a + (j ? rnd(-0.004, 0.004) : 0);
+      pos.push(Math.cos(ax) * (r + jit), y - (t < 0.12 ? 0.05 : 0), Math.sin(ax) * (r + jit));
+      const h = y / H;
+      c.copy(low).lerp(mid, Math.min(1, rise * 2.5)); if (h > 0.45) c.lerp(top, Math.min(1, (h - 0.45) * 2.2));
+      col.push(c.r, c.g, c.b);
+    }
+  }
+  for (let i = 0; i < A; i++) for (let j = 0; j < Rn; j++) { const a = i * (Rn + 1) + j, b = a + Rn + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, std({ vertexColors: true, roughness: 1 }));
+  m.receiveShadow = false;
+  return m;
+}
+// A lumpy ball for tree crowns: an icosphere with its points pushed in and out.
+function blob(r) {
+  const g = new THREE.IcosahedronGeometry(r, 2), p = g.attributes.position, n = g.attributes.normal, v = new THREE.Vector3(), seen = new Map();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i); const k = v.toArray().map(n => n.toFixed(3)).join();
+    let f = seen.get(k); if (f == null) seen.set(k, f = 1 + rnd(-0.16, 0.12));   // shared corners move together, so no cracks
+    n.setXYZ(i, ...v.clone().normalize().toArray());   // round normals, so the crown is soft rather than faceted
+    v.multiplyScalar(f); p.setXYZ(i, v.x, v.y, v.z);
+  }
+  return g;
+}
 function buildWorld(map) {
   const g = new THREE.Group(), th = map.theme;
   const night = !!th.night;
@@ -213,10 +315,15 @@ function buildWorld(map) {
     let m;
     if (b.kind === 'barrel') m = new THREE.Mesh(new THREE.CylinderGeometry(w / 2, w / 2, h, 18), MAT.barrel);
     else if (b.kind === 'tree' || b.kind === 'blossom') {
-      m = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.4, w * 0.5, h, 10), MAT.tree);
-      for (const [y, r] of [[h - 1.2, 2.4], [h + 0.4, 1.9], [h + 1.8, 1.2]]) {   // leaves are only for looks and sit above head height
-        const l = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), b.kind === 'tree' ? MAT.leaf : MAT.petal);
-        l.scale.y = 0.6; l.position.set(x, y, z); l.castShadow = true; g.add(l);
+      m = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.32, w * 0.55, h, 12), MAT.tree);
+      for (let i = 0; i < 9; i++) {   // leaves are only for looks and sit above head height: a loose crown of lumpy clumps
+        const a = i * 2.4 + rnd(0, 0.6), r = i ? rnd(1.1, 1.9) : 0, y = h - 0.6 + (i ? rnd(-0.4, 1.9) : 0.8), sz = i ? rnd(1.2, 1.8) : 2.2;
+        const l = new THREE.Mesh(blob(sz), b.kind === 'tree' ? MAT.leaf : MAT.petal);
+        l.scale.y = 0.7; l.rotation.y = rnd(0, 6); l.position.set(x + Math.cos(a) * r, y, z + Math.sin(a) * r); l.castShadow = true; g.add(l);
+      }
+      for (const s of [-1, 1]) {   // two branches into the crown
+        const br = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.08, w * 0.16, 1.8, 6), MAT.tree);
+        br.position.set(x + s * 0.45, h - 0.5, z); br.rotation.z = -s * 0.6; br.castShadow = true; g.add(br);
       }
     } else {
       const mat = b.kind === 'container' ? CONT[ci++ % 3] : b.kind === 'wall' ? wall : b.kind === 'perimeter' ? perim : MAT[b.kind] || cityMat(b.kind) || wall;
@@ -224,6 +331,10 @@ function buildWorld(map) {
       if (FIT.has(b.kind)) fitUV(m.geometry);
     }
     m.position.set(x, (b.min[1] + b.max[1]) / 2, z);
+    if ((b.kind === 'wall' || b.kind === 'perimeter') && h > 1.5) {   // a coping stone on top, so walls do not end in a bare block edge
+      const cap = new THREE.Mesh(boxGeo(w + 0.12, 0.14, d + 0.12, 3), capMat);
+      cap.position.set(x, b.max[1] + 0.02, z); cap.castShadow = true; cap.receiveShadow = true; g.add(cap);
+    }
     const flat = h < 0.08;
     m.castShadow = !GLOW.test(b.kind) && !flat; m.receiveShadow = !GLOW.test(b.kind);
     g.add(m);
@@ -238,7 +349,7 @@ function buildWorld(map) {
     g.add(g.userData.front = buildFront(map));
     return g;
   }
-  const gt = groundTex(th.ground); gt.repeat.set(65, 65);
+  const gt = groundTex(th.ground); gt.repeat.set(26, 26);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), std({ map: gt }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; g.add(ground);
   if (th.ring) {
@@ -247,7 +358,8 @@ function buildWorld(map) {
     L.position.set(x, 0, z); g.add(L);
   }
   const [shape, farC] = th.far, far = std({ map: T.concrete, color: farC }), lit = [MAT.neonM, MAT.neonC, MAT.neonY];
-  for (let i = 0; i < (shape === 'city' ? 0 : 34); i++) { // distant structures for depth
+  if (shape === 'block' || shape === 'peak') g.add(farLand(farC, shape === 'peak', th.ground[0]));   // hills or mountains all round instead of boxes
+  for (let i = 0; i < (shape === 'tower' ? 34 : 0); i++) { // distant towers for depth
     const a = i / 34 * Math.PI * 2 + rnd(-0.05, 0.05), r = rnd(78, 140), w = rnd(8, 22), h = shape === 'tower' ? rnd(14, 42) : rnd(5, 18);
     const m = shape === 'peak' ? new THREE.Mesh(new THREE.ConeGeometry(w * 1.1, h * 1.6, 7), far) : new THREE.Mesh(boxGeo(w, h, rnd(8, 20), 4), far);
     m.position.set(Math.cos(a) * r, shape === 'peak' ? h * 0.8 : h / 2, Math.sin(a) * r); m.rotation.y = rnd(0, 3); g.add(m);
@@ -310,14 +422,15 @@ function loadMap(id) {
   if (!worlds[MAP.id]) { worlds[MAP.id] = buildWorld(MAP); scene.add(worlds[MAP.id]); }
   world = worlds[MAP.id]; world.visible = true;
   const th = MAP.theme;
-  paintSky(th.skyTop, th.skyHor);
+  paintSky(th.skyTop, th.skyHor, th.sun[0], th.sun[2]);
   scene.fog.color.set(th.fog[0]); scene.fog.near = th.fog[1]; scene.fog.far = th.fog[2];
   hemi.color.set(th.hemi[0]); hemi.groundColor.set(th.hemi[1]); hemi.intensity = th.hemi[2];
   sun.color.set(th.sun[0]); sun.intensity = th.sun[1];
   fitShadow(!!MAP.city);
   war.load(MAP, T);
   $('osm').replaceChildren(...(MAP.city ? [attribution(MAP.city)] : []));
-  vmHemi.intensity = vmSun.intensity = 2.2 * th.vm;
+  vmHemi.intensity = 1.6 * th.vm; vmSun.intensity = 2.2 * th.vm;
+  for (const m of vmMats.values()) m.envMapIntensity = th.vm;   // reflections as dark as the land
   air.visible = !!th.particles;
   if (th.particles) { air.material.color.set(th.particles.color); air.material.size = th.particles.size; }
   for (const m of [...tracers, ...puffs]) m.visible = false;
@@ -335,10 +448,16 @@ function nameTag(text, color) {
 }
 
 /* ---------------- viewmodel ---------------- */
+// Gloved hands round the grips and sleeves running back out of view: rounded shapes, no flat blocks.
 function vmArms(g, M, left, right) {
   for (const [p, q] of [[right, 1], [left, -1]]) {
-    box(g, 0.06, 0.07, 0.1, p[0], p[1], p[2], M.glove, 0.02);
-    box(g, 0.08, 0.08, 0.5, p[0] + q * 0.06, p[1] - 0.09, p[2] + 0.27, M.cloth, 0.025, 0.32, q * 0.12);
+    const [x, y, z] = p, wrist = [x + q * 0.02, y - 0.035, z + 0.075], elbow = [x + q * 0.12, y - 0.2, z + 0.55];
+    box(g, 0.05, 0.06, 0.085, x, y, z + 0.01, M.glove, 0.024);   // palm
+    for (let i = 0; i < 4; i++) limb(g, [x - q * 0.024, y + 0.018 - i * 0.016, z - 0.012], [x - q * 0.03, y + 0.012 - i * 0.016, z - 0.045], 0.0085, M.glove);   // fingers round the grip
+    limb(g, [x + q * 0.022, y + 0.02, z + 0.02], [x + q * 0.012, y + 0.036, z - 0.03], 0.011, M.glove);   // thumb
+    limb(g, [x, y - 0.01, z + 0.03], wrist, 0.032, M.glove);   // cuff
+    limb(g, wrist, elbow, 0.042, M.cloth);
+    part(g, ballG(0.044, 1, 14), M.cloth, ...wrist);
   }
 }
 function buildVMGun(id, M, finish) {
@@ -352,7 +471,7 @@ function buildVMGun(id, M, finish) {
 const vmMats = new Map();
 function vmMat(m) {
   let c = vmMats.get(m);
-  if (!c) { c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; vmMats.set(m, c); }
+  if (!c) { c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.envMapIntensity = MAP.theme.vm ?? 1; vmMats.set(m, c); }
   return c;
 }
 const flashTex = ctex(64, 64, (g, w, h) => {
