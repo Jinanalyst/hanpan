@@ -249,29 +249,31 @@ button.srv{background:none;border-color:transparent;padding:4px 8px}button.srv:h
 #touch .stick.sprint{border-color:var(--tan)}#touch .stick.sprint i{background:var(--tan)}
 #touch .sprintTag{position:absolute;left:50%;top:-26px;transform:translateX(-50%);font:700 12px Rajdhani,sans-serif;letter-spacing:.2em;color:var(--tan);opacity:0}
 #touch .stick.sprint .sprintTag{opacity:1}
-#touch .tb{display:flex;align-items:center;justify-content:center;position:absolute;width:58px;height:58px;padding:0;border-radius:50%;border:2px solid rgba(216,201,163,.45);background:rgba(20,24,14,.5);color:var(--ink);font:700 12px/1 Rajdhani,sans-serif;letter-spacing:.06em;min-height:0;touch-action:none}
+#touch .tb{display:flex;align-items:center;justify-content:center;position:absolute;width:56px;height:56px;padding:0;border-radius:50%;border:2px solid rgba(216,201,163,.45);background:rgba(20,24,14,.5);color:var(--ink);min-height:0;touch-action:none}
+#touch .tb svg{pointer-events:none}
 #touch .tb.on{background:rgba(216,201,163,.55);color:#14170e}
 #touch .tb.lit{border-color:var(--tan);box-shadow:0 0 0 2px rgba(216,201,163,.35) inset;color:var(--tan)}
 #touch .tb[hidden]{display:none}
-/* right thumb cluster, measured from the bottom right corner */
-#touch .fire{right:calc(28px + env(safe-area-inset-right));bottom:72px;width:86px;height:86px;font-size:15px;border-color:rgba(217,69,43,.8);background:rgba(217,69,43,.35)}
+/* right thumb: FIRE with five buttons around it */
+#touch .fire{right:calc(26px + env(safe-area-inset-right));bottom:40px;width:88px;height:88px;border-color:rgba(217,69,43,.85);background:rgba(217,69,43,.35)}
+#touch .fire svg{width:38px;height:38px}
 #touch .fire.on{background:rgba(217,69,43,.75);color:#fff}
-#touch .fire2{left:calc(14px + env(safe-area-inset-left));top:44%;width:62px;height:62px;border-color:rgba(217,69,43,.7);background:rgba(217,69,43,.28)}
-#touch .fire2.on{background:rgba(217,69,43,.7);color:#fff}
-#touch .ads{right:calc(126px + env(safe-area-inset-right));bottom:36px}
-#touch .jump{right:calc(34px + env(safe-area-inset-right));bottom:170px}
-#touch .kneel{right:calc(124px + env(safe-area-inset-right));bottom:104px}
-#touch .prone{right:calc(196px + env(safe-area-inset-right));bottom:20px;width:50px;height:50px;font-size:11px}
-#touch .reload{right:calc(104px + env(safe-area-inset-right));bottom:176px;width:50px;height:50px;font-size:11px}
-#touch .nade{right:calc(166px + env(safe-area-inset-right));bottom:150px;width:50px;height:50px;font-size:11px}
-#touch .swap{right:calc(196px + env(safe-area-inset-right));bottom:84px;width:50px;height:50px;font-size:11px}
-#touch .lean{right:calc(30px + env(safe-area-inset-right));bottom:244px;width:auto;min-width:58px;height:40px;border-radius:20px;padding:0 12px}
-#touch .pause{left:calc(50% - 168px);top:8px;width:40px;height:40px;font-size:13px}
-#touch .board{left:calc(50% + 124px);top:8px;width:auto;height:40px;border-radius:20px;padding:0 12px;font-size:11px}
-#touch .chat{right:calc(64px + env(safe-area-inset-right));top:8px;width:auto;height:36px;border-radius:18px;padding:0 12px;font-size:11px}
-#touch .mic{right:calc(10px + env(safe-area-inset-right));top:8px;width:auto;height:36px;border-radius:18px;padding:0 12px;font-size:11px}
-#touch .team{left:calc(50% - 50px);top:52%;width:auto;height:44px;border-radius:22px;padding:0 20px}
-#touch.dead .tb:not(.pause):not(.board):not(.chat):not(.mic):not(.team){opacity:.25}
+#touch .ads{right:calc(128px + env(safe-area-inset-right));bottom:26px}
+#touch .crouch{right:calc(136px + env(safe-area-inset-right));bottom:96px}
+#touch .crouch.low svg{transform:translateY(3px)}
+#touch .reload{right:calc(112px + env(safe-area-inset-right));bottom:164px;width:48px;height:48px}
+#touch .jump{right:calc(42px + env(safe-area-inset-right));bottom:142px}
+#touch .nade{right:calc(196px + env(safe-area-inset-right));bottom:36px;width:48px;height:48px}
+#touch .reload svg,#touch .nade svg{width:22px;height:22px}
+/* small ones along the top */
+#touch .pause,#touch .board,#touch .chat,#touch .mic{width:40px;height:40px;top:8px}
+#touch .pause svg,#touch .board svg,#touch .chat svg,#touch .mic svg{width:20px;height:20px}
+#touch .pause{left:calc(50% - 160px)}
+#touch .board{left:calc(50% + 120px)}
+#touch .chat{right:calc(10px + env(safe-area-inset-right))}
+#touch .mic{right:calc(58px + env(safe-area-inset-right))}
+#touch .team{left:calc(50% - 28px);top:52%}
+#touch.dead .fire,#touch.dead .ads,#touch.dead .crouch,#touch.dead .reload,#touch.dead .jump,#touch.dead .nade{opacity:.25}
 /* the HUD makes room for thumbs */
 body.touch #mini{width:96px;height:96px;left:10px;top:10px}
 body.touch #score{font-size:17px;top:8px}
@@ -286,5 +288,8 @@ body.touch #center{font-size:16px;top:26%}
 body.touch #pauseOv{z-index:6;overflow:auto}
 #rotate{display:none}
 @media(orientation:portrait){body.touch.playing #rotate{display:flex;position:fixed;inset:0;z-index:30;align-items:center;justify-content:center;padding:24px;text-align:center;background:#1d2016;font:400 22px 'Black Ops One',sans-serif;color:var(--tan)}}
-@media(max-height:420px){#touch .tb{transform:scale(.88)}}
+@media(max-height:420px){#touch .fire,#touch .ads,#touch .crouch,#touch .reload,#touch .jump,#touch .nade{transform:scale(.9);transform-origin:100% 100%}}
 #menu .ctl{display:flex;align-items:center;gap:10px;margin:10px 0 2px}#menu .ctl select{flex:1;max-width:280px}
+body.touch #ammobox{border:1px solid rgba(216,201,163,.35)}
+body.touch #wName::after{content:' ⇄';color:var(--ink);opacity:.8}
+body.touch #ammobox.tapped{background:rgba(216,201,163,.4)}

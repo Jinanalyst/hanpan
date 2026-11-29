@@ -8,15 +8,28 @@ export const isTouch = () => /[?&]touch=1/.test(location.search) ||
 const key = (type, code) => dispatchEvent(new KeyboardEvent(type, { code, bubbles: true }));
 const tap = code => { key('keydown', code); key('keyup', code); };
 
-// id, label, what it does, where (class)
+// Line icons, drawn with the text colour.
+const svg = d => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  fire: svg('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>'),
+  ads: svg('<path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/>'),
+  cancel: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+  jump: svg('<path d="M6 14l6-6 6 6"/><path d="M6 19l6-6 6 6" opacity=".5"/>'),
+  crouch: svg('<path d="M6 6l6 6 6-6"/><path d="M5 18h14"/>'),
+  reload: svg('<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'),
+  nade: svg('<circle cx="12" cy="14" r="6.5"/><path d="M10 7.5V5h4v2.5M14 5l3-2"/>'),
+  pause: svg('<path d="M9 5v14M15 5v14"/>'),
+  board: svg('<path d="M4 6h16M4 12h16M4 18h16"/>'),
+  chat: svg('<path d="M4 5h16v11H9l-5 4z"/>'),
+  mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
+  team: svg('<path d="M4 8h14l-3-3M20 16H6l3 3"/>'),
+};
+// id, label (for screen readers), what it does
 const BUTTONS = [
-  ['fire', 'FIRE', 'fire'], ['fire2', 'FIRE', 'fire'],
-  ['ads', 'AIM', 'ads'], ['jump', 'JUMP', 'Space'],
-  ['kneel', 'KNEEL', 'KeyC'], ['prone', 'PRONE', 'KeyX'],
-  ['reload', 'RELOAD', 'KeyR'], ['nade', 'BOMB', 'hold:KeyG'],
-  ['swap', 'GUN', 'swap'], ['lean', 'LEAN', 'KeyF'],
-  ['pause', '❚❚', 'pause'], ['board', 'SCORE', 'hold:Tab'],
-  ['chat', 'CHAT', 'Enter'], ['mic', 'MIC', 'hold:KeyV'], ['team', 'TEAM', 'KeyT'],
+  ['fire', 'Fire', 'fire'], ['ads', 'Aim', 'ads'], ['jump', 'Jump', 'Space'],
+  ['crouch', 'Kneel (hold: lie down)', 'crouch'], ['reload', 'Reload', 'KeyR'], ['nade', 'Bomb (hold to aim)', 'hold:KeyG'],
+  ['pause', 'Pause', 'pause'], ['board', 'Score', 'hold:Tab'], ['chat', 'Team chat', 'Enter'],
+  ['mic', 'Talk', 'hold:KeyV'], ['team', 'Change team', 'KeyT'],
 ];
 
 /* hooks: look(dx, dy) in screen pixels, fire(down), ads(), swap(), pause() */
@@ -31,17 +44,20 @@ export function createTouch(hooks) {
   const btn = {};
   for (const [id, label, act] of BUTTONS) {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'tb ' + id; b.textContent = label; b.dataset.act = act; b.tabIndex = -1;
+    b.type = 'button'; b.className = 'tb ' + id; b.innerHTML = ICON[id]; b.dataset.act = act; b.tabIndex = -1;
     b.setAttribute('aria-label', label);
     root.append(b); btn[id] = b;
   }
   document.body.append(root);
 
+  const weaponBox = document.getElementById('ammobox');   // tap the gun name to switch guns
   const R = 56;   // stick radius in px
   const state = { f: 0, s: 0, sprint: false };
   let moveId = null, ox = 0, oy = 0;
   const looks = new Map();   // touch id -> last x, y (look drags, including drags that start on FIRE)
   const held = new Map();    // touch id -> button
+  let crouchTimer = 0;
+  const inBox = (el, x, y) => { const r = el.getBoundingClientRect(); return r.width && x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 8 && y <= r.bottom + 8; };
 
   function press(b, id) {
     const act = b.dataset.act;
@@ -50,6 +66,7 @@ export function createTouch(hooks) {
     else if (act === 'ads') hooks.ads();
     else if (act === 'swap') hooks.swap();
     else if (act === 'pause') hooks.pause();
+    else if (act === 'crouch') crouchTimer = setTimeout(() => { crouchTimer = 0; tap('KeyX'); }, 420);   // hold: lie down
     else if (act.startsWith('hold:')) key('keydown', act.slice(5));
     else tap(act);
   }
@@ -59,6 +76,7 @@ export function createTouch(hooks) {
     const act = b.dataset.act;
     if (act === 'fire' && ![...held.values()].some(o => o.dataset.act === 'fire')) hooks.fire(false);
     if (act.startsWith('hold:')) key('keyup', act.slice(5));
+    if (act === 'crouch' && crouchTimer) { clearTimeout(crouchTimer); crouchTimer = 0; tap('KeyC'); }
   }
   function setStick(dx, dy) {
     const d = Math.hypot(dx, dy), k = d > R ? R / d : 1;
@@ -78,6 +96,7 @@ export function createTouch(hooks) {
     e.preventDefault();
     for (const t of e.changedTouches) {
       const b = t.target.closest?.('.tb');
+      if (!b && inBox(weaponBox, t.clientX, t.clientY)) { hooks.swap(); weaponBox.classList.add('tapped'); setTimeout(() => weaponBox.classList.remove('tapped'), 150); continue; }
       if (b && !b.hidden) {
         press(b, t.identifier);
         if (b.dataset.act === 'fire') looks.set(t.identifier, [t.clientX, t.clientY]);   // drag the fire button to aim while shooting
@@ -114,14 +133,13 @@ export function createTouch(hooks) {
     state,
     show(on) { if (root.hidden === !on) return; root.hidden = !on; if (!on) reset(); },
     // what the buttons should show this frame
-    paint({ alive, aiming, ads, stance, nearWall, onWall, voice, wait }) {
+    paint({ alive, aiming, ads, stance, voice, wait }) {
       root.classList.toggle('dead', !alive);
       btn.ads.classList.toggle('lit', ads || aiming);
-      btn.ads.textContent = aiming ? 'CANCEL' : 'AIM';
-      btn.kneel.classList.toggle('lit', stance === 1);
-      btn.prone.classList.toggle('lit', stance === 2);
-      btn.lean.hidden = !(nearWall || onWall);
-      btn.lean.textContent = onWall ? 'STEP OFF' : 'LEAN';
+      const want = aiming ? 'cancel' : 'ads';
+      if (btn.ads.dataset.icon !== want) { btn.ads.dataset.icon = want; btn.ads.innerHTML = ICON[want]; }
+      btn.crouch.classList.toggle('lit', stance > 0);
+      btn.crouch.classList.toggle('low', stance === 2);
       btn.mic.hidden = !voice;
       btn.team.hidden = !wait;
     },

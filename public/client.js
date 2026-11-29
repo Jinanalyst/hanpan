@@ -1007,7 +1007,7 @@ function showLobby(m) {
   phase = 'wait';
   const need = m.n * 2 - m.r - m.b, size = `${m.n} vs ${m.n}`;
   setText('center', m.go ? `${size} · starting in ${m.go}` :
-    `Private fight ${size}\nRed ${m.r}/${m.n} · Blue ${m.b}/${m.n} · waiting for ${need} more\n${TOUCH ? 'Tap TEAM' : 'Press T'} to change team`);
+    `Private fight ${size}\nRed ${m.r}/${m.n} · Blue ${m.b}/${m.n} · waiting for ${need} more\n${TOUCH ? 'Tap ⇄' : 'Press T'} to change team`);
 }
 function renderBoard() {
   const el = $('board'); el.textContent = '';
@@ -1619,7 +1619,7 @@ function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).text
 function updateHud(dt, t) {
   if (TOUCH) {
     touch.show(inGame && $('pauseOv').hidden && !chatOpen);
-    touch.paint({ alive: srv.al, aiming, ads, stance, nearWall: !!nearWall, onWall: !!me.wl, voice: voiceOn && !!net?.sendBin, wait: phase === 'wait' });
+    touch.paint({ alive: srv.al, aiming, ads, stance, voice: voiceOn && !!net?.sendBin, wait: phase === 'wait' });
   }
   const W = WEAPONS[cur];
   setText('sR', score[0]); setText('sB', score[1]); setText('clock', fmtT(timeLeft));
@@ -1629,10 +1629,10 @@ function updateHud(dt, t) {
   $('rlB').style.width = reloadT > 0 ? (1 - reloadT / reloadDur) * 100 + '%' : '0';
   const E = EQUIP[act.eq];
   const live = act.eq === 'charge' && myCharge();
-  setText('eqN', live ? `Charge set: ${TOUCH ? 'BOMB' : 'G'} to blow it` : E.name + ' × ' + srv.eq + (TOUCH ? '' : '  [G]')); $('eqN').classList.toggle('out', !srv.eq && !live);
+  setText('eqN', live ? `Charge set: ${TOUCH ? 'tap the bomb button' : 'G'} to blow it` : E.name + ' × ' + srv.eq + (TOUCH ? '' : '  [G]')); $('eqN').classList.toggle('out', !srv.eq && !live);
   setText('stance', me.wl ? (Math.abs(me.pk) > 0.3 ? 'Leaning out' : 'Against a wall') : ['', 'Kneeling', 'Lying down'][me.cr]);
-  if (t > nearAt) { nearAt = t + 0.15; nearWall = (TOUCH || leanUses < 5) && srv.al && !me.wl && me.ground && stance !== 2 && Math.hypot(me.vx, me.vz) < 5.5 ? findWall(me, BOXES) : 0; }
-  setText('aimHint', TOUCH ? (aiming ? 'Let go of BOMB to throw. CANCEL to keep it.' : '') : aiming ? 'Release G to throw. Right click to cancel.' : me.wl && srv.al && t - leanT < 6 ? (leanKnelt ? 'Right click or push into the wall: look over. ' : '') + 'A / D at a corner, or right click: lean out. F: step away.' : nearWall ? 'F: lean on the wall' : '');
+  if (t > nearAt) { nearAt = t + 0.15; nearWall = leanUses < 5 && srv.al && !me.wl && me.ground && stance !== 2 && Math.hypot(me.vx, me.vz) < 5.5 ? findWall(me, BOXES) : 0; }
+  setText('aimHint', TOUCH ? (aiming ? 'Let go to throw. Tap ✕ to keep it.' : '') : aiming ? 'Release G to throw. Right click to cancel.' : me.wl && srv.al && t - leanT < 6 ? (leanKnelt ? 'Right click or push into the wall: look over. ' : '') + 'A / D at a corner, or right click: lean out. F: step away.' : nearWall ? 'F: lean on the wall' : '');
   updateArc();
   const blindT = blindEnd - t;
   $('blind').style.opacity = srv.al && blindT > 0 ? Math.min(1, blindT / Math.max(0.6, blindMax * 0.6)) : 0;
