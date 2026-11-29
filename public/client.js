@@ -1344,9 +1344,13 @@ const touch = createTouch({
     sway.x += dx * 0.00004; sway.y += dy * 0.00004;
   },
   fire(down) { if (!inGame) return; audio(); trigger = down && !chatOpen; latch = false; },
-  ads() { if (!inGame) return; if (aiming) stopAiming(); else ads = !ads; },
+  ads() {
+    if (!inGame) return;
+    if (myV) { if (myV.k === 'tank') vZoom = !vZoom; else { trigger2 = true; setTimeout(() => { trigger2 = false; }, 150); } return; }   // zoom, or one rocket or missile
+    if (aiming) stopAiming(); else ads = !ads;
+  },
   swap() {
-    if (!inGame || !srv.al) return;
+    if (!inGame || !srv.al || myV) return;
     const list = carried(), w = list[(list.indexOf(cur) + 1) % list.length];
     if (w && w !== cur) { cur = w; switchT = nowS(); reloadT = 0; send({ t: 'w', w }); }
   },
@@ -1673,6 +1677,11 @@ const HELP = {
   heli: 'W/S/A/D fly · Space up · C down · left click cannon · right click rockets · E get out',
   jet: 'W faster · S slower (slow down on the ground to taxi) · mouse steers · left click cannon · right click missile · E eject',
 };
+const TOUCH_HELP = {
+  tank: 'Left stick drives · drag to turn the turret · fire button shoots · eye button zooms',
+  heli: 'Left stick flies · up and down buttons climb and descend · drag to turn · rocket button fires rockets',
+  jet: 'Push the stick forward to speed up and take off · drag to steer · rocket button fires a missile',
+};
 function enterVeh(v) {
   const [x, y, z, yaw, pitch, ty, tp, spd] = v.s, fresh = !myV || myV.id !== v.id, V = VEH[v.k];
   myV = { id: v.id, k: v.k, x, y, z, yaw, pitch, ty, tp, spd, vx: 0, vy: 0, vz: 0, roll: 0, ground: v.k === 'tank' || y + V.size[1] <= floorAt(BOXES, x, z, 2, y + 1, MAP.size) + 0.1 };
@@ -1692,7 +1701,7 @@ function aimRay(o, d) {
 }
 function updateVehicle(dt, t) {
   const v = myV, V = VEH[v.k];
-  const f = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0), s = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0), u = (K.Space ? 1 : 0) - (K.KeyC || K.ControlLeft ? 1 : 0);
+  const f = clamp((K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0) + (TS.sprint ? 1 : TS.f), -1, 1), s = clamp((K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0) + TS.s, -1, 1), u = (K.Space ? 1 : 0) - (K.KeyC || K.ControlLeft ? 1 : 0);   // keys or the touch stick
   me.pitch = clamp(me.pitch, v.k === 'tank' ? -0.6 : -1.25, 1.1);
   // the camera, behind and above (or in the gunner's sight)
   const d = dirFrom(me.yaw, me.pitch), zoom = vZoom && v.k === 'tank';
@@ -1808,7 +1817,7 @@ function brief() {
   if (!M) return;
   const b = $('brief'), h = document.createElement('b'), e = document.createElement('em');
   h.textContent = `${M.name} · you are the ${TEAM_NAMES[myTeam]}`; e.textContent = M[myTeam];
-  b.replaceChildren(h, M.brief, e, document.createElement('br'), 'E: get into a tank, gunship or jet at your base');
+  b.replaceChildren(h, M.brief, e, document.createElement('br'), (TOUCH ? 'Yellow button' : 'E') + ': get into a tank, gunship or jet at your base');
   b.hidden = false; briefT = 9;
 }
 function clearMission() { msKey = ''; mission.clear(); $('mission').hidden = true; $('brief').hidden = true; briefT = 0; }
@@ -1930,16 +1939,16 @@ function vehHud(t) {
   setText('ammoN', V.gun.rate > 1 ? (ready ? 'READY' : 'LOADING') : 'GUN');
   setText('resN', V.alt ? ' ' + VEH_NAMES[V.alt.w] + (ready2 ? ' ready' : '…') : '');
   $('rlB').style.width = clamp(1 - ((V.gun.rate > 1 ? vNext : vNext2) - t) / (V.gun.rate > 1 ? V.gun.rate : V.alt.rate), 0, 1) * 100 + '%';
-  setText('eqN', v.k === 'jet' ? 'E: eject' : 'E: get out'); $('eqN').classList.remove('out');
+  setText('eqN', TOUCH ? (v.k === 'jet' ? 'Door button: eject' : 'Door button: get out') : v.k === 'jet' ? 'E: eject' : 'E: get out'); $('eqN').classList.remove('out');
   const kmh = Math.round(Math.abs(v.k === 'heli' ? Math.hypot(v.vx, v.vz) : v.spd) * 3.6), up = Math.round(v.y + V.size[1] - floorAt(BOXES, v.x, v.z, 2, v.y, MAP.size));
   setText('stance', v.k === 'tank' ? kmh + ' km/h' : kmh + ' km/h · ' + Math.max(0, up) + ' m up' + (v.k === 'jet' && v.ground && v.spd < V.min * 0.85 ? ' · hold W to take off' : ''));
-  setText('aimHint', t - (v.t0 ||= t) < 12 ? HELP[v.k] : '');
+  setText('aimHint', t - (v.t0 ||= t) < 12 ? (TOUCH ? TOUCH_HELP : HELP)[v.k] : '');
 }
 function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
 function updateHud(dt, t) {
   if (TOUCH) {
     touch.show(inGame && $('pauseOv').hidden && !chatOpen);
-    touch.paint({ alive: srv.al, aiming, ads, stance, voice: voiceOn && !!net?.sendBin, wait: phase === 'wait' });
+    touch.paint({ alive: srv.al, aiming, ads, stance, voice: voiceOn && !!net?.sendBin, wait: phase === 'wait', ride: !!srv.al && (!!myV || !!vNearE), veh: myV?.k || '' });
   }
   const W = WEAPONS[cur];
   setText('sR', score[0]); setText('sB', score[1]); setText('clock', fmtT(timeLeft));
@@ -1955,7 +1964,7 @@ function updateHud(dt, t) {
   if (t > nearAt) { nearAt = t + 0.15; nearWall = leanUses < 5 && srv.al && !me.wl && me.ground && stance !== 2 && Math.hypot(me.vx, me.vz) < 5.5 ? findWall(me, BOXES) : 0; }
   if (t > vNearAt) { vNearAt = t + 0.2; vNearE = srv.al && phase !== 'end' ? vehNear() : null; }
   const dry = srv.al && ammoShown() <= 0 && srv.r <= 0;
-  setText('aimHint', aiming ? (TOUCH ? 'Let go to throw. Tap ✕ to keep it.' : 'Release G to throw. Right click to cancel.') : dry ? 'Out of ammo: a yellow supply crate is dropping near you (see the minimap)' : vNearE && !TOUCH ? 'E: get into the ' + VEH[vNearE.k].name.toLowerCase() : TOUCH ? '' : me.wl && srv.al && t - leanT < 6 ? (leanKnelt ? 'Right click or push into the wall: look over. ' : '') + 'A / D at a corner, or right click: lean out. F: step away.' : nearWall ? 'F: lean on the wall' : '');
+  setText('aimHint', aiming ? (TOUCH ? 'Let go to throw. Tap ✕ to keep it.' : 'Release G to throw. Right click to cancel.') : dry ? 'Out of ammo: a yellow supply crate is dropping near you (see the minimap)' : vNearE ? (TOUCH ? 'Tap the yellow button to get into the ' : 'E: get into the ') + VEH[vNearE.k].name.toLowerCase() : TOUCH ? '' : me.wl && srv.al && t - leanT < 6 ? (leanKnelt ? 'Right click or push into the wall: look over. ' : '') + 'A / D at a corner, or right click: lean out. F: step away.' : nearWall ? 'F: lean on the wall' : '');
   updateArc();
   }
   if (briefT > 0 && (briefT -= dt) <= 0) $('brief').hidden = true;
