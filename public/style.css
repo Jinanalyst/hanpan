@@ -299,7 +299,7 @@ body.touch #ammobox.tapped{background:rgba(216,201,163,.4)}
 #mission b{display:block;font:400 15px 'Black Ops One',sans-serif;color:var(--tan);margin-bottom:3px}#mission .bar{margin-top:6px}#mission.red{border-left-color:var(--red)}#mission.blue{border-left-color:var(--blue)}
 #brief{position:absolute;left:50%;top:19%;transform:translateX(-50%);width:min(640px,86vw);text-align:center;background:rgba(20,24,14,.8);padding:12px 20px;border-radius:3px;border-top:3px solid var(--tan);font-size:16px;line-height:1.4}#brief[hidden]{display:none}
 #brief b{display:block;font:400 24px 'Black Ops One',sans-serif;color:var(--tan);margin-bottom:4px}#brief em{display:block;font-style:normal;color:#ffe2a0;margin-top:6px}
-#vret{position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;border:2px solid rgba(255,226,160,.9);border-radius:50%;pointer-events:none;display:none;box-shadow:0 0 3px #000}#vret.wait{border-color:rgba(255,120,90,.8);border-style:dashed}
+#vret{position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;border:2px solid rgba(255,226,160,.9);border-radius:50%;pointer-events:none;display:none;box-shadow:0 0 3px #000}#vret.wait{border-color:rgba(255,120,90,.8);border-style:dashed}#vret.edge{border-color:rgba(255,90,70,.95);border-width:3px}
 #touch .ride{right:calc(196px + env(safe-area-inset-right));bottom:104px;border-color:rgba(255,210,74,.85);background:rgba(255,210,74,.25)}
 #touch.driving .ride{bottom:36px}
 body.touch.driving #wName::after{content:none}   /* no guns to switch in a vehicle */

@@ -1699,6 +1699,14 @@ function aimRay(o, d) {
   for (const q of others.values()) if (q.s.alive && q.team !== myTeam && !rides.driver(q.id)) t = Math.min(t, hitbox(o, d, q.s).t);
   return t;
 }
+// The gunship's chin gun turns toward the crosshair, but only so far: ~22° either side of the nose, 69° down, 23° up.
+// edge: the crosshair is outside that, so the shot goes to the limit instead.
+function heliAim(v, m) {
+  const w = [vAim.x - m[0], vAim.y - m[1], vAim.z - m[2]], L = Math.hypot(...w) || 1;
+  const y0 = wrapA(Math.atan2(-w[0], -w[2]) - v.yaw), p0 = Math.asin(clamp(w[1] / L, -1, 1));
+  const dy = clamp(y0, -0.38, 0.38), pitch = clamp(p0, -1.2, 0.4), yaw = v.yaw + dy;
+  return { yaw, pitch, dir: dirFrom(yaw, pitch), edge: dy !== y0 || pitch !== p0 };
+}
 function updateVehicle(dt, t) {
   const v = myV, V = VEH[v.k];
   const f = clamp((K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0) + (TS.sprint ? 1 : TS.f), -1, 1), s = clamp((K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0) + TS.s, -1, 1), u = (K.Space ? 1 : 0) - (K.KeyC || K.ControlLeft ? 1 : 0);   // keys or the touch stick
@@ -1729,7 +1737,7 @@ function updateVehicle(dt, t) {
       if (v.k === 'jet' && dir[0] * nose[0] + dir[1] * nose[1] + dir[2] * nose[2] < 0.95) dir = nose;   // the guns only point ahead
     }
     let yaw = Math.atan2(-dir[0], -dir[2]), pitch = Math.asin(clamp(dir[1], -1, 1));
-    if (v.k === 'heli') { yaw = v.yaw + clamp(wrapA(yaw - v.yaw), -0.38, 0.38); pitch = clamp(pitch, -1.2, 0.4); dir = dirFrom(yaw, pitch); }
+    if (v.k === 'heli') ({ yaw, pitch, dir } = heliAim(v, m));
     send({ t: alt ? 'f2' : 'f', yaw, pitch });
     const tt = Math.min(G.range, aimRay(m, dir)), A = new THREE.Vector3(...m), B = new THREE.Vector3(m[0] + dir[0] * tt, m[1] + dir[1] * tt, m[2] + dir[2] * tt);
     vehShot(G.w, A, B, true);
@@ -1750,8 +1758,9 @@ function updateVehicle(dt, t) {
   if (Math.abs(cam.fov - fov) > 0.01) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 8); cam.updateProjectionMatrix(); }
   rides.mine(v.id, v.k === 'jet' ? (v.spd - 50) * 8 : v.k === 'tank' ? Math.abs(v.spd) * 40 : Math.hypot(v.vx, v.vz) * 12 + v.vy * 20);
   // the reticle: where the gun itself would hit now
-  const m = muzzleOf(v, false), g = v.k === 'tank' ? dirFrom(v.ty, v.tp) : v.k === 'jet' ? dirFrom(v.yaw, v.pitch) : null;
+  const m = muzzleOf(v, false), ha = v.k === 'heli' && heliAim(v, m), g = v.k === 'tank' ? dirFrom(v.ty, v.tp) : v.k === 'jet' ? dirFrom(v.yaw, v.pitch) : ha.dir;
   const ret = $('vret');
+  ret.classList.toggle('edge', !!ha && ha.edge);   // the chin gun can't turn that far: it shoots where the ring is
   if (g) {
     const tt = Math.min(V.gun.range, aimRay(m, g));
     vRet.set(m[0] + g[0] * tt, m[1] + g[1] * tt, m[2] + g[2] * tt).project(cam);
