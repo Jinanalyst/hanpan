@@ -17,6 +17,7 @@ import { floorPlan } from './floorplan.js';
 import { createVoice } from './voice.js';
 import { createBattle, clampVolume } from './battle.js';
 import { Room, cleanName, DROP } from './shared/game.js';
+import { isTouch, createTouch, goFullscreen } from './touch.js';
 import { configured, currentUser, maybeSignedIn, signOut, accessToken, ownedProducts, walletOf, shortWallet } from './auth.js';
 
 const $ = id => document.getElementById(id);
@@ -1006,7 +1007,7 @@ function showLobby(m) {
   phase = 'wait';
   const need = m.n * 2 - m.r - m.b, size = `${m.n} vs ${m.n}`;
   setText('center', m.go ? `${size} · starting in ${m.go}` :
-    `Private fight ${size}\nRed ${m.r}/${m.n} · Blue ${m.b}/${m.n} · waiting for ${need} more\nPress T to change team`);
+    `Private fight ${size}\nRed ${m.r}/${m.n} · Blue ${m.b}/${m.n} · waiting for ${need} more\n${TOUCH ? 'Tap TEAM' : 'Press T'} to change team`);
 }
 function renderBoard() {
   const el = $('board'); el.textContent = '';
@@ -1123,7 +1124,7 @@ function leanMove(ix, iz, dt) {
 }
 // C: kneel or stand up. While sprinting it becomes a slide that ends on one knee.
 function kneelKey() {
-  if (stance === 0 && K.ShiftLeft && K.KeyW && me.ground && Math.hypot(me.vx, me.vz) > 5.8 && nowS() > slideNext) {
+  if (stance === 0 && sprintHeld() && forwardHeld() && me.ground && Math.hypot(me.vx, me.vz) > 5.8 && nowS() > slideNext) {
     const v = Math.hypot(me.vx, me.vz);
     slideDir = [me.vx / v, me.vz / v]; slideT = 0.65; slideNext = nowS() + 1.6; noiseSfx(0.5, 500, 0.14);
     setStance(1);
@@ -1160,18 +1161,46 @@ addEventListener('mousemove', e => {
   sway.x += e.movementX * 0.00006; sway.y += e.movementY * 0.00006;
 });
 function lock() {
+  if (TOUCH) { goFullscreen(); $('pauseOv').hidden = true; return; }
   try {
     const r = canvas.requestPointerLock();
     if (r && r.catch) r.catch(() => { lockFailed = true; });
   } catch { lockFailed = true; }
 }
 document.addEventListener('pointerlockchange', () => {
-  if (!inGame) return;
+  if (!inGame || TOUCH) return;
   if (document.pointerLockElement !== canvas && chatOpen) closeChat();
   if (document.pointerLockElement !== canvas) stopAiming();
   $('pauseOv').hidden = document.pointerLockElement === canvas;
 });
 document.addEventListener('pointerlockerror', () => { lockFailed = true; $('pauseOv').hidden = true; });
+
+/* ---------------- touch (phones and tablets) ---------------- */
+const TOUCH = isTouch();
+const touch = TOUCH ? createTouch({
+  look(dx, dy) {
+    if (!inGame || !srv.al) return;
+    const k = 0.0042 * sens * (cam.fov / 78);
+    me.yaw -= dx * k;
+    me.pitch = clamp(me.pitch - dy * k, -1.5, 1.5);
+    sway.x += dx * 0.00004; sway.y += dy * 0.00004;
+  },
+  fire(down) { if (!inGame) return; audio(); trigger = down && !chatOpen; latch = false; },
+  ads() { if (!inGame) return; if (aiming) stopAiming(); else ads = !ads; },
+  swap() {
+    if (!inGame || !srv.al) return;
+    const list = carried(), w = list[(list.indexOf(cur) + 1) % list.length];
+    if (w && w !== cur) { cur = w; switchT = nowS(); reloadT = 0; send({ t: 'w', w }); }
+  },
+  pause() { if (!inGame) return; trigger = ads = false; stopAiming(); $('pauseOv').hidden = false; },
+}) : null;
+const TS = touch ? touch.state : { f: 0, s: 0, sprint: false };
+if (TOUCH) {
+  document.body.classList.add('touch');
+  $('sensLbl').firstChild.textContent = 'Look sensitivity ';
+  $('ctlNote').textContent = 'On a phone: left thumb moves (push past the ring to sprint), drag on the right to look, buttons for the rest. Hold your phone sideways.';
+}
+const sprintHeld = () => K.ShiftLeft || TS.sprint, forwardHeld = () => K.KeyW || TS.sprint;
 
 /* ---------------- getting ready ---------------- */
 // The first time anything is drawn, its shader has to be built. Doing all of that behind the menu keeps the match itself smooth.
@@ -1360,7 +1389,7 @@ if (maybeSignedIn()) currentUser().then(paintAccount, () => paintAccount(null));
 function playerName() { const n = cleanName($('nameIn').value); saveName(n); return n; }
 
 function enterGame() {
-  inGame = true; $('menu').hidden = true; $('hud').hidden = false; status('');
+  inGame = true; document.body.classList.add('playing'); $('menu').hidden = true; $('hud').hidden = false; status('');
   muted.clear(); $('chatLog').textContent = ''; if (document.activeElement) document.activeElement.blur();
   chatLine('', voiceOn && net?.sendBin ? 'Hold V to talk to your team. Enter for team chat.' : 'Press Enter for team chat.', 'sys');
   snaps = []; offEst = null; act = kitAct(); cur = act.lo; wasAlive = true; deathAt = null; roster = new Map();
@@ -1370,7 +1399,7 @@ function enterGame() {
 function leaveGame(msg = '') {
   voice.close(); closeChat(); held = null; battle.reset();
   if (net) { const n = net; net = null; n.close(); }
-  inGame = false; $('hud').hidden = true; $('pauseOv').hidden = true; $('menu').hidden = false; status(msg); paintLand();
+  inGame = false; document.body.classList.remove('playing'); $('hud').hidden = true; $('pauseOv').hidden = true; $('menu').hidden = false; status(msg); paintLand();
   if (document.pointerLockElement) document.exitPointerLock();
   dropSoldiers(); clearThrown(); paintLo();
   if (fightCode && !$('fightBox').hidden) checkFight();   // how many are still in the fight
@@ -1499,19 +1528,19 @@ function frame() {
 function updateLocal(dt, t) {
   const W = WEAPONS[cur];
   if (srv.al) {
-    const f = (K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0), s = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0);
+    const f = clamp((K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0) + (TS.sprint ? 1 : TS.f), -1, 1), s = clamp((K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0) + (TS.sprint ? 0 : TS.s), -1, 1);
     let ix = -Math.sin(me.yaw) * f + Math.cos(me.yaw) * s, iz = -Math.cos(me.yaw) * f - Math.sin(me.yaw) * s;
     const l = Math.hypot(ix, iz); if (l > 1) { ix /= l; iz /= l; }
     const onWall = me.wl ? leanMove(ix, iz, dt) : null;
     if (onWall) [ix, iz] = onWall;
-    if (!me.wl && stance === 1 && K.ShiftLeft && f > 0 && slideT <= 0 && !holdKneel && t - stanceT > 0.4) setStance(0);   // sprinting stands up
+    if (!me.wl && stance === 1 && sprintHeld() && f > 0 && slideT <= 0 && !holdKneel && t - stanceT > 0.4) setStance(0);   // sprinting stands up
     me.cr = fitStance(me, stance, BOXES);
     if (slideT > 0) {
       slideT -= dt;
       if (Math.hypot(me.vx, me.vz) < 2.5 || !me.ground) slideT = 0;
       ix = slideDir[0]; iz = slideDir[1];
     }
-    const sprint = K.ShiftLeft && f > 0 && !me.wl && !me.cr && !ads && !trigger && !aiming;
+    const sprint = sprintHeld() && f > 0 && !me.wl && !me.cr && !ads && !trigger && !aiming;
     const speed = me.wl ? PHYS.lean : slideT > 0 ? PHYS.crouch + (PHYS.slide - PHYS.crouch) * Math.min(1, slideT / 0.45) : me.cr === 2 ? PHYS.prone : me.cr ? PHYS.crouch : ads ? PHYS.ads * (W.slot === 2 ? 1.3 : 1) : sprint ? PHYS.sprint : PHYS.walk;
     if (K.Space && me.ground && !me.cr && !stance && !me.wl) { me.vy = PHYS.jump; me.ground = false; }
     const y0 = me.y, stood = me.ground;
@@ -1568,6 +1597,10 @@ function updateLocal(dt, t) {
 let hudCache = {};
 function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
 function updateHud(dt, t) {
+  if (touch) {
+    touch.show(inGame && $('pauseOv').hidden && !chatOpen);
+    touch.paint({ alive: srv.al, aiming, ads, stance, nearWall: !!nearWall, onWall: !!me.wl, voice: voiceOn && !!net?.sendBin, wait: phase === 'wait' });
+  }
   const W = WEAPONS[cur];
   setText('sR', score[0]); setText('sB', score[1]); setText('clock', fmtT(timeLeft));
   setText('hpN', Math.max(0, srv.hp)); $('hpB').style.width = clamp(srv.hp, 0, 100) + '%';
@@ -1576,10 +1609,10 @@ function updateHud(dt, t) {
   $('rlB').style.width = reloadT > 0 ? (1 - reloadT / reloadDur) * 100 + '%' : '0';
   const E = EQUIP[act.eq];
   const live = act.eq === 'charge' && myCharge();
-  setText('eqN', live ? 'Charge set: G to blow it' : E.name + ' × ' + srv.eq + '  [G]'); $('eqN').classList.toggle('out', !srv.eq && !live);
+  setText('eqN', live ? `Charge set: ${TOUCH ? 'BOMB' : 'G'} to blow it` : E.name + ' × ' + srv.eq + (TOUCH ? '' : '  [G]')); $('eqN').classList.toggle('out', !srv.eq && !live);
   setText('stance', me.wl ? (Math.abs(me.pk) > 0.3 ? 'Leaning out' : 'Against a wall') : ['', 'Kneeling', 'Lying down'][me.cr]);
-  if (t > nearAt) { nearAt = t + 0.15; nearWall = leanUses < 5 && srv.al && !me.wl && me.ground && stance !== 2 && Math.hypot(me.vx, me.vz) < 5.5 ? findWall(me, BOXES) : 0; }
-  setText('aimHint', aiming ? 'Release G to throw. Right click to cancel.' : me.wl && srv.al && t - leanT < 6 ? (leanKnelt ? 'Right click or push into the wall: look over. ' : '') + 'A / D at a corner, or right click: lean out. F: step away.' : nearWall ? 'F: lean on the wall' : '');
+  if (t > nearAt) { nearAt = t + 0.15; nearWall = (TOUCH || leanUses < 5) && srv.al && !me.wl && me.ground && stance !== 2 && Math.hypot(me.vx, me.vz) < 5.5 ? findWall(me, BOXES) : 0; }
+  setText('aimHint', TOUCH ? (aiming ? 'Let go of BOMB to throw. CANCEL to keep it.' : '') : aiming ? 'Release G to throw. Right click to cancel.' : me.wl && srv.al && t - leanT < 6 ? (leanKnelt ? 'Right click or push into the wall: look over. ' : '') + 'A / D at a corner, or right click: lean out. F: step away.' : nearWall ? 'F: lean on the wall' : '');
   updateArc();
   const blindT = blindEnd - t;
   $('blind').style.opacity = srv.al && blindT > 0 ? Math.min(1, blindT / Math.max(0.6, blindMax * 0.6)) : 0;
