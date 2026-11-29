@@ -261,29 +261,29 @@ button.srv{background:none;border-color:transparent;padding:4px 8px}button.srv:h
 #touch .ads{right:calc(128px + env(safe-area-inset-right));bottom:26px}
 #touch .crouch{right:calc(136px + env(safe-area-inset-right));bottom:96px}
 #touch .crouch.low svg{transform:translateY(3px)}
-#touch .reload{right:calc(112px + env(safe-area-inset-right));bottom:164px;width:48px;height:48px}
+#touch .reload{right:calc(112px + env(safe-area-inset-right));bottom:164px;width:50px;height:50px}
 #touch .jump{right:calc(42px + env(safe-area-inset-right));bottom:142px}
-#touch .nade{right:calc(196px + env(safe-area-inset-right));bottom:36px;width:48px;height:48px}
+#touch .nade{right:calc(196px + env(safe-area-inset-right));bottom:36px;width:50px;height:50px}
 #touch .reload svg,#touch .nade svg{width:22px;height:22px}
 /* small ones along the top */
-#touch .pause,#touch .board,#touch .chat,#touch .mic{width:40px;height:40px;top:8px}
+#touch .pause,#touch .board,#touch .chat,#touch .mic{width:44px;height:44px;top:6px}
 #touch .pause svg,#touch .board svg,#touch .chat svg,#touch .mic svg{width:20px;height:20px}
-#touch .pause{left:calc(50% - 160px)}
+#touch .pause{left:calc(50% - 166px)}
 #touch .board{left:calc(50% + 120px)}
 #touch .chat{right:calc(10px + env(safe-area-inset-right))}
-#touch .mic{right:calc(58px + env(safe-area-inset-right))}
+#touch .mic{right:calc(62px + env(safe-area-inset-right))}
 #touch .team{left:calc(50% - 28px);top:52%}
 #touch.dead .fire,#touch.dead .ads,#touch.dead .crouch,#touch.dead .reload,#touch.dead .jump,#touch.dead .nade{opacity:.25}
 /* the HUD makes room for thumbs */
 body.touch #mini{width:96px;height:96px;left:10px;top:10px}
 body.touch #score{font-size:17px;top:8px}
 body.touch #feed{top:56px;right:8px;font-size:12px;max-width:40vw}
-body.touch #hpbox{left:auto;right:calc(50% + 4px);bottom:6px;min-width:120px;padding:3px 10px;font-size:12px}
+body.touch #hpbox{left:auto;right:calc(58% + 4px);bottom:6px;min-width:120px;padding:3px 10px;font-size:12px}
 body.touch #hpN{font-size:18px}
-body.touch #ammobox{right:auto;left:calc(50% + 4px);bottom:6px;min-width:120px;padding:3px 10px;text-align:left}
+body.touch #ammobox{right:auto;left:calc(42% + 4px);bottom:6px;min-width:120px;padding:3px 10px;text-align:left}
 body.touch #wName,body.touch #eqN{font-size:11px;margin-top:0}body.touch .ammo b{font-size:18px}body.touch .ammo span{font-size:12px}
 body.touch #net{left:10px;top:110px;width:96px;font-size:10px}
-body.touch #chatBox{left:10px;bottom:auto;top:116px;width:min(300px,40vw);font-size:13px}
+body.touch #chatBox{left:10px;bottom:auto;top:144px;width:min(300px,40vw);font-size:13px}
 body.touch #center{font-size:16px;top:26%}
 body.touch #pauseOv{z-index:6;overflow:auto}
 #rotate{display:none}
@@ -293,3 +293,5 @@ body.touch #pauseOv{z-index:6;overflow:auto}
 body.touch #ammobox{border:1px solid rgba(216,201,163,.35)}
 body.touch #wName::after{content:' ⇄';color:var(--ink);opacity:.8}
 body.touch #ammobox.tapped{background:rgba(216,201,163,.4)}
+/* short screens (phones held sideways): the portrait gives way so the settings and lands fit */
+@media(max-height:520px){body.touch #menu .portrait{display:none}body.touch #menu .meCard{grid-template-columns:1fr}}

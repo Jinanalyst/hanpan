@@ -1411,7 +1411,7 @@ function playerName() { const n = cleanName($('nameIn').value); saveName(n); ret
 function enterGame() {
   inGame = true; document.body.classList.add('playing'); $('menu').hidden = true; $('hud').hidden = false; status('');
   muted.clear(); $('chatLog').textContent = ''; if (document.activeElement) document.activeElement.blur();
-  chatLine('', voiceOn && net?.sendBin ? 'Hold V to talk to your team. Enter for team chat.' : 'Press Enter for team chat.', 'sys');
+  chatLine('', TOUCH ? (voiceOn && net?.sendBin ? 'Hold the mic button to talk to your team. Speech bubble: team chat.' : 'Speech bubble (top right): team chat.') : voiceOn && net?.sendBin ? 'Hold V to talk to your team. Enter for team chat.' : 'Press Enter for team chat.', 'sys');
   snaps = []; offEst = null; act = kitAct(); cur = act.lo; wasAlive = true; deathAt = null; roster = new Map();
   battle.reset(); battle.start();
   dropSoldiers(); clearThrown(); paintLo(); hudCache.kitNote = null; setText('kitNote', '');
