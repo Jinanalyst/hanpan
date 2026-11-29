@@ -5,6 +5,7 @@ import { BOMBER, flightLife, planeAt, bombAt, bombLands, heliAt, fallTime } from
 import { rnd, clamp, smooth, nowS, bumps, ctex, dots, uvBox, groundMesh } from './frontkit.js';
 import { isWinterKind, drawWinterBox, buildWinter, winterHeight } from './winter.js';
 import { part, box, limb, cylG, ballG, torusG, boxG, mat, bake } from './models.js';
+import { isPeakKind, drawPeakBox, buildHimalaya, himalayaHeight } from './himalaya.js';
 
 /* ---------------- things on the land ---------------- */
 const OLIVE = 0x4d5237, BURNT = 0x37322b, RUST = 0x5e4632, STEEL = 0x4b4f52, DARK = 0x1e1d1b, LOG = 0x5b4a36;
@@ -23,10 +24,11 @@ function materials(T) {
   });
 }
 const KINDS = new Set(['craft', 'deck', 'ramp', 'hedgehog', 'log', 'tank', 'turret', 'truck', 'cannon', 'earth', 'snag', 'wire', 'crater', 'canvas']);
-export const isFrontKind = k => KINDS.has(k) || isWinterKind(k);
+export const isFrontKind = k => KINDS.has(k) || isWinterKind(k) || isPeakKind(k);
 
 // Draws one box of the land. T: the client's textures.
 export function drawFrontBox(g, b, w, h, d, x, z, T) {
+  if (isPeakKind(b.kind)) { drawPeakBox(g, b, w, h, d, x, z); return; }
   const m = materials(T), y0 = b.min[1], o = new THREE.Group(), long = d >= w;
   o.position.set(x, y0, z);
   const put = (geo, material, px = 0, py = 0, pz = 0, rx = 0, ry = 0, rz = 0) => part(o, geo, material, px, py, pz, rx, ry, rz);
@@ -164,6 +166,7 @@ const SHIPS = [[-150, -205, 0.15, 1], [-35, -255, -0.1, 1.2], [75, -215, 0.1, 0.
 
 export function buildFront(map) {
   if (map.theme.front.river) return buildWinter(map);
+  if (map.theme.front.peaks) return buildHimalaya(map);
   const g = new THREE.Group(), F = map.theme.front, [hx, hz] = map.size;
   g.add(terrain(map));
   const waves = ctex(256, (c, S) => {
@@ -378,10 +381,10 @@ export function createWar({ scene, audio, tracer, shot, boom, shake }) {
     O.position.set(x, y + 0.035, z); O.rotation.set(-Math.PI / 2, 0, rnd(0, 6)); O.scale.set(r, r, 1); O.updateMatrix();
     scorch.setMatrixAt(scorchN % 36, O.matrix); scorch.instanceMatrix.needsUpdate = true; scorch.count = Math.min(36, ++scorchN);
   }
-  function blast([x, y, z]) {
+  function blast([x, y, z], s = 1.8) {
     if (!map) return;
     const d = far(x, z);
-    if (atSea(z, y)) splash(x, z, 1.5); else { explosion(x, y, z, 1.8); mark(x, y, z, 3.2); if (onIce(z, y)) splash(x, z, 1.1); }   // water comes up through the ice
+    if (atSea(z, y)) splash(x, z, 1.5); else { explosion(x, y, z, s); mark(x, y, z, s * 1.8); if (onIce(z, y)) splash(x, z, 1.1); }   // water comes up through the ice
     boom(d, panTo(x, z)); if (d < 34) shake(0.085 * (1 - d / 34));
   }
 
@@ -478,7 +481,7 @@ export function createWar({ scene, audio, tracer, shot, boom, shake }) {
     if (t > nextInland) {
       nextInland = t + rnd(3, 7);
       const s = Math.random() < 0.5 ? -1 : 1, beside = Math.random() < 0.5, x = beside ? s * rnd(62, 120) : rnd(-90, 90), z = beside ? rnd(-5, 90) : rnd(80, 130);
-      explosion(x, F.river ? winterHeight(x, z, ...map.size) : height(x, z, ...map.size), z, 2); const d = far(x, z); later.push([t + d / 340, () => boom(d * 1.6, panTo(x, z))]);
+      explosion(x, F.river ? winterHeight(x, z, ...map.size) : F.peaks ? himalayaHeight(x, z, map) : height(x, z, ...map.size), z, 2); const d = far(x, z); later.push([t + d / 340, () => boom(d * 1.6, panTo(x, z))]);
     }
     const k = (t * 34) % 1100 - 550;
     for (const [p, back, side] of squad) { p.position.set(side + 15, 112 + Math.sin(t * 0.7 + side) * 0.8, k - back); p.visible = Math.abs(k) < 480; }
@@ -495,6 +498,10 @@ export function createWar({ scene, audio, tracer, shot, boom, shake }) {
       parts.clear(); scorch.count = scorchN = 0; nextFlak = nextSea = nextGun = nextInland = 0; later.length = 0;
     },
     flight, round, down, blast,
+    smoke(x, y, z, s = 1) { if (map) parts.add(x + rnd(-0.4, 0.4) * s, y, z + rnd(-0.4, 0.4) * s, { v: [rnd(0.3, 1), rnd(1.5, 2.6) * s, rnd(-0.3, 0.3)], life: rnd(2.5, 4), s0: s, s1: rnd(3, 4.5) * s, c: Math.random() < 0.5 ? 0x1f1c1a : 0x37322c, a: 0.6 }); },
+    flame(x, y, z, s = 1) { if (map) parts.add(x + rnd(-0.4, 0.4) * s, y, z + rnd(-0.4, 0.4) * s, { v: [rnd(-0.2, 0.2), rnd(1, 2.2), rnd(-0.2, 0.2)], life: rnd(0.3, 0.6), s0: 0.9 * s, s1: 0.2, c: Math.random() < 0.3 ? 0xffc050 : 0xff6a1a, a: 0.9, hot: 1.8 }); },
+    trail(x, y, z) { if (map) parts.add(x, y, z, { v: [rnd(-0.2, 0.2), rnd(0.1, 0.4), rnd(-0.2, 0.2)], life: rnd(0.8, 1.4), s0: 0.35, s1: 1.4, c: 0xd8d8d4, a: 0.5 }); },
+    dust(x, y, z, s = 1) { if (map) { const a = rnd(0, 6.283); parts.add(x + Math.cos(a) * s * 2, y + 0.3, z + Math.sin(a) * s * 2, { v: [Math.cos(a) * 4 * s, 0.6, Math.sin(a) * 4 * s], drag: 1.2, life: 1.4, s0: 0.8 * s, s1: 3 * s, c: F.dust || 0xb39d76, a: 0.32 }); } },
     clear() { for (const id of [...flights.keys()]) end(id); if (scorch) scorch.count = scorchN = 0; },
     // Where enemy bombs are about to fall: [x, z, seconds left]
     *bombs() { const t = nowS(); for (const f of flights.values()) if (f.k === 'bomb' && f.tm !== team) for (const b of f.b) { const k = bombLands(b) - (t - f.t0); if (k > 0) yield [b[0], b[2], k]; } },

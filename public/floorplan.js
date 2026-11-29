@@ -7,7 +7,11 @@ export function floorPlan(map) {
   g.translate(80, 40);
   g.fillStyle = map.theme.ground[0]; g.fillRect(-w / 2, -h / 2, w, h);
   const F = map.theme.front;
-  if (F?.river) {   // snow, the frozen river, and a hill that gets darker toward the top
+  if (F?.peaks) {   // snow, and mountains that get darker toward the top
+    g.fillStyle = '#d6dde2'; g.fillRect(-w / 2, -h / 2, w, h);
+    g.fillStyle = 'rgba(70,68,62,.07)';
+    for (const b of map.boxes.slopes || []) g.fillRect(b.min[2] * k, -b.max[0] * k, (b.max[2] - b.min[2]) * k, (b.max[0] - b.min[0]) * k);
+  } else if (F?.river) {   // snow, the frozen river, and a hill that gets darker toward the top
     g.fillStyle = '#c3ccd2'; g.fillRect(-w / 2, -h / 2, w, h);
     g.fillStyle = '#86a3b3'; g.fillRect(F.river[0] * k, -h / 2, (F.river[1] - F.river[0]) * k, h);
     g.fillStyle = 'rgba(92,82,60,.09)';

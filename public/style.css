@@ -295,3 +295,8 @@ body.touch #wName::after{content:' ⇄';color:var(--ink);opacity:.8}
 body.touch #ammobox.tapped{background:rgba(216,201,163,.4)}
 /* short screens (phones held sideways): the portrait gives way so the settings and lands fit */
 @media(max-height:520px){body.touch #menu .portrait{display:none}body.touch #menu .meCard{grid-template-columns:1fr}}
+#mission{position:absolute;left:16px;top:212px;width:236px;background:rgba(20,24,14,.66);padding:8px 12px;border-radius:3px;border-left:4px solid var(--tan);font-size:14px;line-height:1.3}#mission[hidden]{display:none}
+#mission b{display:block;font:400 15px 'Black Ops One',sans-serif;color:var(--tan);margin-bottom:3px}#mission .bar{margin-top:6px}#mission.red{border-left-color:var(--red)}#mission.blue{border-left-color:var(--blue)}
+#brief{position:absolute;left:50%;top:19%;transform:translateX(-50%);width:min(640px,86vw);text-align:center;background:rgba(20,24,14,.8);padding:12px 20px;border-radius:3px;border-top:3px solid var(--tan);font-size:16px;line-height:1.4}#brief[hidden]{display:none}
+#brief b{display:block;font:400 24px 'Black Ops One',sans-serif;color:var(--tan);margin-bottom:4px}#brief em{display:block;font-style:normal;color:#ffe2a0;margin-top:6px}
+#vret{position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;border:2px solid rgba(255,226,160,.9);border-radius:50%;pointer-events:none;display:none;box-shadow:0 0 3px #000}#vret.wait{border-color:rgba(255,120,90,.8);border-style:dashed}

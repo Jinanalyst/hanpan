@@ -302,6 +302,7 @@ function build(id, def) {
   if (slopes.length) Object.defineProperty(boxes, 'slopes', { value: slopes });
   return {
     id, name: def.name, desc: def.desc, product: def.product, size: def.size, theme: def.theme, lights, boxes: def.whole ? boxGrid(boxes) : boxes, decor, whole: !!def.whole, air: !!def.air, focus: def.focus,
+    vehicles: def.vehicles || [], mission: !!def.mission, killLimit: def.killLimit, top: slopes.reduce((y, b) => Math.max(y, b.max[1]), 0),
     spawns: { red: def.spawns, blue: def.blue || def.spawns.map(([x, z]) => [-x, -z]) },
     nav: buildNav(boxes, hx, hz),
   };

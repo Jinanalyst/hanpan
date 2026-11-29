@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
-import { Room, cleanChat, KILL_LIMIT } from '../public/shared/game.js';
+import { Room, cleanChat, KILL_LIMIT, DROP } from '../public/shared/game.js';
+import { VEH, moveVehicle, tankFit } from '../public/shared/vehicles.js';
+import { CACHES, SUMMIT, HOLD, MISSION_IDS } from '../public/shared/himalaya.js';
 import { encode, decode, FRAME, PACKET, RATE } from '../public/shared/adpcm.js';
 import { getMap, addCity, isReady, randomMap, groundAt, randomRoute, MAP_IDS, MAP_LIST } from '../public/shared/map.js';
 import { REAL } from '../public/shared/realcities.js';
@@ -196,32 +198,131 @@ for (const id of MAP_IDS) {
 // Medkits fall at random reachable spots; walking over one heals, first come first served
 {
   for (const id of ['compound', 'hill', 'beach', 'ruins']) {
-    const room = new Room({ minPlayers: 0, map: id }), got = [];
+    const room = new Room({ minPlayers: 0, map: id }), got = [], N = DROP.max;
+    room.dropKind = () => 'med';
     const a = room.players.get(room.addPlayer('A', 'rifle', m => got.push(m))), t0 = performance.now() / 1000;
     assert.equal(room.drops.length, 0, 'none at the start');
     a.x = 999;                                                  // out of the way while they land
     for (let i = 0; i < 20; i++) { room.dropNext = 0; room.updateDrops(t0); }
-    assert.equal(room.drops.length, 3, id + ': at most three at once');
+    assert.equal(room.drops.length, N, id + ': at most ' + N + ' at once');
     const spawns = [...room.map.spawns.red, ...room.map.spawns.blue];
     for (const d of room.drops) {
       assert.ok(spawns.every(s => Math.hypot(s[0] - d.x, s[1] - d.z) >= 12), id + ': away from the spawns');
       assert.equal(d.y, groundAt(room.map.boxes, d.x, d.z));
       assert.ok(!hits(d.x, d.y + 0.05, d.z, PHYS.hc - 0.1, room.map.boxes), id + ': on open floor');
     }
-    assert.equal(got.filter(m => m.t === 'hd').length, 3);
-    const late = []; room.addPlayer('Late', 'rifle', m => late.push(m)); assert.equal(late.filter(m => m.t === 'hd').length, 3, 'late joiners see them');
+    assert.equal(got.filter(m => m.t === 'hd').length, N);
+    const late = []; room.addPlayer('Late', 'rifle', m => late.push(m)); assert.equal(late.filter(m => m.t === 'hd').length, N, 'late joiners see them');
     const d = room.drops[0];
     Object.assign(a, { x: d.x, y: d.y, z: d.z, hp: 40 });
     room.dropNext = 1e9; room.updateDrops(t0 + 0.5); assert.equal(a.hp, 40, 'not while it falls');
-    room.updateDrops(d.at); assert.equal(a.hp, 90, 'heals once it lands'); assert.equal(room.drops.length, 2);
+    room.updateDrops(d.at); assert.equal(a.hp, 90, 'heals once it lands'); assert.equal(room.drops.length, N - 1);
     assert.ok(got.some(m => m.t === 'hx' && m.id === d.id && m.by === a.id));
     const e = room.drops[0]; Object.assign(a, { x: e.x, y: e.y, z: e.z, hp: 100 });
-    room.updateDrops(e.at); assert.equal(room.drops.length, 2, 'full health leaves it for someone else');
+    room.updateDrops(e.at); assert.equal(room.drops.length, N - 1, 'full health leaves it for someone else');
     room.updateDrops(e.until); assert.equal(room.drops.length, 0, 'they go away after a while'); assert.ok(got.some(m => m.t === 'hx' && m.id === e.id && !m.by));
     room.dropNext = 0; room.updateDrops(t0); room.endMatch(); assert.equal(room.drops.length, 0, 'the end clears them');
   }
   { const room = new Room({ minPlayers: 0 }); room.dropNext = 0; room.updateDrops(performance.now() / 1000); assert.equal(room.drops.length, 0, 'an empty room drops nothing'); }
   console.log('ok  medkits: random safe spots, heal on touch, expire, cleared at the end');
+}
+
+// Ammo crates: refill every gun and throwable; whoever runs dry gets one dropped close by
+{
+  const room = new Room({ minPlayers: 0, map: 'compound' }), got = [], t0 = performance.now() / 1000;
+  const a = room.players.get(room.addPlayer('A', 'rifle', m => got.push(m)));
+  room.dropNext = 1e12;
+  Object.assign(a, { x: 0, z: 14, y: 0 });
+  a.mag[a.w] = 0; a.res[a.w] = 0; a.res[a.sa] = 3; a.eqN = 0;
+  room.updateDrops(t0); assert.equal(room.drops.length, 0, 'not at once');
+  room.updateDrops(t0 + DROP.dry[0] + 0.01);
+  const d = room.drops.find(d => d.k === 'ammo');
+  assert.ok(d, 'a crate comes down for someone who has run dry');
+  assert.ok(Math.hypot(d.x - a.x, d.z - a.z) < 14.5, 'near them');
+  assert.ok(got.some(m => m.t === 'mn' && m.dry), 'and they are told');
+  room.updateDrops(t0 + DROP.dry[0] + 0.5); assert.equal(room.drops.filter(d => d.k === 'ammo').length, 1, 'only one at a time');
+  Object.assign(a, { x: d.x, y: d.y, z: d.z });
+  room.updateDrops(d.at);
+  assert.equal(a.mag[a.w], WEAPONS[a.w].mag); assert.equal(a.res[a.w], WEAPONS[a.w].reserve); assert.equal(a.res[a.sa], WEAPONS[a.sa].reserve); assert.equal(a.eqN, EQUIP[a.eq].n, 'grenades too');
+  assert.ok(got.some(m => m.t === 'hx' && m.id === d.id && m.by === a.id && m.k === 'ammo'));
+  const e = room.addDrop('ammo', [a.x, a.y, a.z], t0); room.updateDrops(e.at);
+  assert.ok(room.drops.includes(e), 'a full soldier leaves it for someone else');
+  const kinds = new Set(); for (let i = 0; i < 60; i++) kinds.add(room.dropKind()); assert.deepEqual([...kinds].sort(), ['ammo', 'med'], 'random drops are both kinds');
+  console.log('ok  ammo crates: refill everything, come to whoever runs dry');
+}
+
+// Himalaya Strike: tanks drive and climb, jets take off and crash into mountains, helicopters fly; anyone can get in;
+// guns hurt vehicles of the other team, a wreck takes its driver along and comes back; missions score
+{
+  const map = getMap('himalaya'), B = map.boxes, S = map.size;
+  const room = new Room({ minPlayers: 0, map: 'himalaya' }), got = [], gotB = [];
+  const a = room.players.get(room.addPlayer('A', 'rifle', m => got.push(m))), b = room.players.get(room.addPlayer('B', 'rifle', m => gotB.push(m)));
+  assert.equal(a.team, 'red'); assert.equal(b.team, 'blue');
+  assert.equal(room.vehicles.length, 8); assert.equal(room.killLimit, 25);
+  assert.deepEqual(room.vehicles.map(v => v.k).sort(), ['heli', 'heli', 'jet', 'jet', 'tank', 'tank', 'tank', 'tank']);
+  // a tank drives up the summit
+  const tank = room.vehicles.find(v => v.k === 'tank' && v.htm === 'red'), T = { ...tank, x: 0, z: -28, y: 0, yaw: Math.PI, spd: 0 };
+  for (let i = 0; i < 60 * 8; i++) moveVehicle(T, { f: 1, s: 0, ay: Math.PI, ap: 0 }, 1 / 60, B, S);
+  assert.ok(T.y > 6 && T.z > -10, 'the tank climbs the terraces: ' + [T.z, T.y].map(v => v.toFixed(1)));
+  const Wk = { ...tank, x: -12, z: -40, y: 0, yaw: -Math.PI / 2, spd: 0 };   // drives into a truck
+  for (let i = 0; i < 120; i++) moveVehicle(Wk, { f: 1, s: 0, ay: 0, ap: 0 }, 1 / 60, B, S);
+  assert.ok(Wk.x < -10 && tankFit(B, Wk.x, Wk.z, Wk.y, S) != null, 'and stops at a truck: ' + Wk.x.toFixed(2));
+  // a jet rolls, lifts off and flies into the mountains
+  const J = { ...room.vehicles.find(v => v.k === 'jet' && v.htm === 'red') };
+  let crashed = false, flew = false;
+  for (let i = 0; i < 60 * 20 && !crashed; i++) { crashed = moveVehicle(J, { f: 1, s: 0, ay: Math.PI, ap: J.spd > 30 ? 0.15 : 0 }, 1 / 60, B, S); flew ||= J.y > 25; }
+  assert.ok(flew, 'the jet takes off'); assert.ok(crashed, 'and crashes into the peaks north of the land');
+  const H = { ...room.vehicles.find(v => v.k === 'heli') };
+  for (let i = 0; i < 120; i++) moveVehicle(H, { f: 0, s: 0, u: 1, ay: H.yaw, ap: 0 }, 1 / 60, B, S);
+  assert.ok(H.y > 12, 'the helicopter lifts');
+  // getting in and out
+  Object.assign(a, { x: tank.x + 3.2, z: tank.z, y: 0 });
+  room.onMessage(a.id, { t: 'e' });
+  assert.equal(a.veh, tank.id); assert.equal(tank.dr, a.id);
+  assert.equal(got.filter(m => m.t === 'tp').at(-1).v.id, tank.id, 'the driver is told');
+  const s0 = a.sp;
+  room.onMessage(a.id, { t: 'in', sp: a.sp, v: [tank.x + 500, 0, tank.z, 0, 0, 0, 0, 0] });
+  assert.equal(a.sp, s0 + 1, 'a vehicle cannot jump across the land');
+  a.lastIn -= 0.2; room.onMessage(a.id, { t: 'in', sp: a.sp, yaw: 0, pitch: 0, v: [tank.x, 0, tank.z + 1, Math.PI, 0, Math.PI, 0, 5] });
+  assert.equal(tank.z, -52, 'but can drive');
+  // a Blue soldier shoots the Red tank: bullets do little, the driver is safe inside
+  Object.assign(b, { x: tank.x, z: tank.z + 12, y: 0, yaw: 0, prot: 0 }); a.prot = 0;
+  const hp0 = tank.hp; b.next = 0; room.fire(b, 0, Math.atan2(1.2 - 1.6, 12 - 3.1));
+  assert.ok(tank.hp < hp0 && tank.hp > hp0 - 26, 'armour: ' + (hp0 - tank.hp)); assert.equal(a.hp, 100, 'not the driver');
+  // the tank shoots back: a shell bursts at the soldier
+  const kills = room.score.red; tank.next = 0; tank.ty = Math.PI; tank.tp = 0; b.prot = 0;
+  room.fire(a, Math.PI, Math.atan2(1 - 2.05, 8), false);
+  assert.ok(!b.alive || b.hp < 100, 'the shell hurts'); assert.ok(gotB.some(m => m.t === 'gx' && m.w === 'shell'), 'everyone sees it burst');
+  if (!b.alive) assert.equal(room.score.red, kills + 1);
+  room.spawn(b);
+  // blowing it up takes the driver with it, and it comes back later
+  room.hitVeh(b, tank, 2000, 'charge');
+  assert.ok(!tank.alive && !a.alive && a.veh === 0 && tank.dr === 0, 'wrecked, driver dead');
+  assert.ok(got.some(m => m.t === 'vk' && m.id === tank.id));
+  room.spawn(a); tank.back = 0; room.updateVehicles(0.1, performance.now() / 1000);
+  assert.ok(tank.alive && tank.hp === VEH.tank.hp && tank.x === tank.home[0], 'back at its base');
+  // nobody flies it: it falls
+  const heli = room.vehicles.find(v => v.k === 'heli' && v.alive); Object.assign(a, { x: heli.x + 2.5, z: heli.z, y: 0 }); room.onMessage(a.id, { t: 'e' }); assert.equal(a.veh, heli.id);
+  heli.y = 30; room.onMessage(a.id, { t: 'e' }); assert.equal(a.veh, 0); assert.ok(a.y < 1 && a.alive, 'out on the ground');
+  room.updateVehicles(0.1, performance.now() / 1000); assert.ok(!heli.alive, 'an empty helicopter in the air crashes');
+  // the snapshot carries the vehicles
+  room.snapshot(performance.now() / 1000); const snap = got.filter(m => m.t === 's').at(-1); assert.equal(snap.vs.length, 8); assert.equal(snap.vs[0][1], 'tank');
+  console.log('ok  Himalaya vehicles: tank climbs and fires, jet flies and crashes, heli lifts, armour, wrecks and respawns');
+
+  // missions: caches, summit, air, in turn
+  const seen = new Set(); for (let i = 0; i < 3; i++) { room.newMission(); seen.add(room.ms.k); } assert.deepEqual([...seen].sort(), [...MISSION_IDS].sort());
+  while (room.ms.k !== 'caches') room.newMission();
+  room.score = { red: 0, blue: 0 };
+  assert.equal(room.cachesLeft().length, CACHES.length);
+  room.hitCache(b, room.ms.caches[0], 9999); assert.equal(room.cachesLeft().length, 3, 'Blue cannot blow its own caches');
+  for (const c of [...room.ms.caches]) room.hitCache(a, c, 9999);
+  assert.equal(room.score.red, 9); assert.equal(room.phase, 'end', 'all three: Red wins');
+  room.resetMatch(); while (room.ms.k !== 'summit') room.newMission();
+  Object.assign(b, { x: 50, z: 60 }); Object.assign(a, { x: SUMMIT[0] + 1, z: SUMMIT[1], y: SUMMIT[2] });
+  room.score = { red: 0, blue: 0 };
+  for (let i = 0; i < Math.ceil(HOLD.every * 2 / 0.1) + 1; i++) room.updateMission(0.1, performance.now() / 1000);
+  assert.equal(room.score.red, 2, 'holding the summit scores');
+  console.log('ok  Himalaya missions: caches, summit relay, air war in turn');
 }
 
 // Hill 625: the hill can be walked up and down from every side, by players and bots, and the bridge can be crossed

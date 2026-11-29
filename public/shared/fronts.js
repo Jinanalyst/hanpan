@@ -2,6 +2,7 @@
 // whole: every box of the land; blue: Blue's spawns; air: bombers and helicopters take part (see air.js).
 // decor is drawn but has no collision. theme.front: what front.js draws around the land (sea, cliffs, ships).
 import { stairs, pavilion, spawnLine } from './landkit.js';
+import { HIMALAYA } from './himalaya.js';
 
 // Broken wall from (x0, z0) to (x1, z1): one piece per height, 0 leaves a gap.
 function jag(x0, z0, x1, z1, kind, hs) {
@@ -37,6 +38,8 @@ const pine = (x, z) => on(x, z, 0.6, 0.6, 5, 'pine');
 const jars = list => list.map(([x, z, s]) => [x, z, s, s, s * 1.15, 'jar']);
 
 export const FRONTS = {
+  himalaya: HIMALAYA,
+
   beach: {
     name: 'Iron Shore', desc: 'A WWII landing under bombers and helicopters', size: [42, 54], air: true, focus: 34,
     spawns: C.flatMap(x => [[x, -44], [x, -47]]),
