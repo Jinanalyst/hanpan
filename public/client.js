@@ -1702,10 +1702,11 @@ function aimRay(o, d) {
 }
 // The gunship's chin gun turns toward the crosshair, but only so far: ~22° either side of the nose, 69° down, 23° up.
 // edge: the crosshair is outside that, so the shot goes to the limit instead.
+const HELI_GUN_YAW = 0.38;
 function heliAim(v, m) {
   const w = [vAim.x - m[0], vAim.y - m[1], vAim.z - m[2]], L = Math.hypot(...w) || 1;
   const y0 = wrapA(Math.atan2(-w[0], -w[2]) - v.yaw), p0 = Math.asin(clamp(w[1] / L, -1, 1));
-  const dy = clamp(y0, -0.38, 0.38), pitch = clamp(p0, -1.2, 0.4), yaw = v.yaw + dy;
+  const dy = clamp(y0, -HELI_GUN_YAW, HELI_GUN_YAW), pitch = clamp(p0, -1.2, 0.4), yaw = v.yaw + dy;
   return { yaw, pitch, dir: dirFrom(yaw, pitch), edge: dy !== y0 || pitch !== p0 };
 }
 function updateVehicle(dt, t) {
@@ -1724,7 +1725,10 @@ function updateVehicle(dt, t) {
   vAim.set(o[0] + d[0] * at, o[1] + d[1] * at, o[2] + d[2] * at);
   // drive
   const piv = [v.x, v.y + 2.05, v.z], hd = Math.hypot(vAim.x - piv[0], vAim.z - piv[2]);
-  const inp = v.k === 'tank' ? { f, s, ay: Math.atan2(-(vAim.x - piv[0]), -(vAim.z - piv[2])), ap: Math.atan2(vAim.y - piv[1], hd) } : { f, s, u, ay: me.yaw, ap: me.pitch };
+  // In the gunship's sight the chin gun follows the mouse and the gunship holds its heading, so the picture stays
+  // steady; it only turns once you look further aside than the gun can reach.
+  const off = wrapA(me.yaw - v.yaw), hold = HELI_GUN_YAW - 0.06, ay = zoom && v.k === 'heli' ? v.yaw + off - clamp(off, -hold, hold) : me.yaw;
+  const inp = v.k === 'tank' ? { f, s, ay: Math.atan2(-(vAim.x - piv[0]), -(vAim.z - piv[2])), ap: Math.atan2(vAim.y - piv[1], hd) } : { f, s, u, ay, ap: me.pitch };
   const crash = moveVehicle(v, inp, dt, BOXES, MAP.size);
   if (crash && !vCrashed) { vCrashed = true; send({ t: 'vc' }); shake = Math.max(shake, 0.12); }
   me.x = v.x; me.y = v.y; me.z = v.z; me.vx = me.vy = me.vz = 0;

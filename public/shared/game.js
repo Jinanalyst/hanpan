@@ -418,7 +418,9 @@ export class Room {
     const V = VEH[v.k], G = alt ? V.alt : V.gun, key = alt ? 'next2' : 'next';
     if (!G || t < v[key]) return;
     const [ay, ap] = aimOf(v);
-    if (Math.abs(wrapA(yaw - ay)) > 0.4) yaw = ay;
+    // how far off the nose a shot may go. The gunship's gun turns 0.38 either way, and the heading here is a moment
+    // behind the pilot's while it turns, so it gets room for that.
+    if (Math.abs(wrapA(yaw - ay)) > (v.k === 'heli' ? 0.75 : 0.4)) yaw = ay;
     pitch = v.k === 'heli' ? clampN(pitch, -1.2, 0.4) : Math.abs(pitch - ap) > 0.4 ? ap : pitch;
     v[key] = t + G.rate * 0.9;
     p.prot = 0;
