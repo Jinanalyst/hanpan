@@ -36,9 +36,9 @@ const BUTTONS = [
   ['pause', 'Pause', 'pause'], ['board', 'Score', 'hold:Tab'], ['chat', 'Team chat', 'Enter'],
   ['mic', 'Talk', 'hold:KeyV'], ['team', 'Change team', 'KeyT'], ['ride', 'Get in', 'KeyE'],
 ];
-// In a gunship, jump and kneel become climb and descend: [action, icon, label]
-const DRIVE = { jump: ['hold:Space', 'up', 'Climb'], crouch: ['hold:KeyC', 'down', 'Descend'] };
-const FOOT = { jump: ['Space', 'jump', 'Jump'], crouch: ['crouch', 'crouch', 'Kneel (hold: lie down)'] };
+// In a gunship, jump and kneel become climb and descend, and reload the gunner's sight: [action, icon, label]
+const DRIVE = { jump: ['hold:Space', 'up', 'Climb'], crouch: ['hold:KeyC', 'down', 'Descend'], reload: ['zoom', 'ads', 'Gunner sight'] };
+const FOOT = { jump: ['Space', 'jump', 'Jump'], crouch: ['crouch', 'crouch', 'Kneel (hold: lie down)'], reload: ['KeyR', 'reload', 'Reload'] };
 
 /* hooks: look(dx, dy) in screen pixels, fire(down), ads(), swap(), pause() */
 export function createTouch(hooks) {
@@ -72,6 +72,7 @@ export function createTouch(hooks) {
     b.classList.add('on'); held.set(id, b);
     if (act === 'fire') hooks.fire(true);
     else if (act === 'ads') hooks.ads();
+    else if (act === 'zoom') hooks.zoom();
     else if (act === 'swap') hooks.swap();
     else if (act === 'pause') hooks.pause();
     else if (act === 'crouch') crouchTimer = setTimeout(() => { crouchTimer = 0; tap('KeyX'); }, 420);   // hold: lie down
@@ -142,7 +143,7 @@ export function createTouch(hooks) {
     show(on) { if (root.hidden === !on) return; root.hidden = !on; if (!on) reset(); },
     // what the buttons should show this frame
     // ride: a vehicle is close enough to get in, or I am in one; veh: the kind I am in, or ''
-    paint({ alive, aiming, ads, stance, voice, wait, ride = false, veh = '' }) {
+    paint({ alive, aiming, ads, stance, voice, wait, ride = false, veh = '', zoom = false }) {
       root.classList.toggle('dead', !alive);
       root.classList.toggle('driving', !!veh); document.body.classList.toggle('driving', !!veh);
       btn.ride.hidden = !ride;
@@ -153,7 +154,9 @@ export function createTouch(hooks) {
         if (btn[id].dataset.act !== act) { reset(); btn[id].dataset.act = act; btn[id].innerHTML = ICON[icon]; btn[id].setAttribute('aria-label', label); }
       }
       btn.jump.hidden = btn.crouch.hidden = veh === 'tank' || veh === 'jet';   // only the gunship climbs on a button
-      btn.reload.hidden = btn.nade.hidden = !!veh;
+      btn.nade.hidden = !!veh;
+      btn.reload.hidden = !!veh && veh !== 'heli';
+      btn.reload.classList.toggle('lit', veh === 'heli' && zoom);
       btn.ads.classList.toggle('lit', ads || aiming);
       const want = aiming ? 'cancel' : veh && veh !== 'tank' ? 'rocket' : 'ads';
       if (btn.ads.dataset.icon !== want) { btn.ads.dataset.icon = want; btn.ads.innerHTML = ICON[want]; }

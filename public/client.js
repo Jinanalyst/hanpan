@@ -1349,6 +1349,7 @@ const touch = createTouch({
     if (myV) { if (myV.k === 'tank') vZoom = !vZoom; else { trigger2 = true; setTimeout(() => { trigger2 = false; }, 150); } return; }   // zoom, or one rocket or missile
     if (aiming) stopAiming(); else ads = !ads;
   },
+  zoom() { if (inGame && myV?.k === 'heli') vZoom = !vZoom; },   // the gunship's sight
   swap() {
     if (!inGame || !srv.al || myV) return;
     const list = carried(), w = list[(list.indexOf(cur) + 1) % list.length];
@@ -1674,12 +1675,12 @@ $('leave').onclick = () => leaveGame();
 const vAim = new THREE.Vector3(), vCam = new THREE.Vector3(), vRet = new THREE.Vector3();
 const HELP = {
   tank: 'W/S drive · A/D turn · mouse turns the turret · left click fire · right click zoom · E get out',
-  heli: 'W/S/A/D fly · Space up · C down · left click cannon · right click rockets · E get out',
+  heli: 'W/S/A/D fly · Space up · C down · hold Shift to aim through the sight · left click cannon · right click rockets · E get out',
   jet: 'W faster · S slower (slow down on the ground to taxi) · mouse steers · left click cannon · right click missile · E eject',
 };
 const TOUCH_HELP = {
   tank: 'Left stick drives · drag to turn the turret · fire button shoots · eye button zooms',
-  heli: 'Left stick flies · up and down buttons climb and descend · drag to turn · rocket button fires rockets',
+  heli: 'Left stick flies · up and down buttons climb and descend · drag to turn · eye button aims through the sight · rocket button fires rockets',
   jet: 'Push the stick forward to speed up and take off · drag to steer · rocket button fires a missile',
 };
 function enterVeh(v) {
@@ -1712,8 +1713,9 @@ function updateVehicle(dt, t) {
   const f = clamp((K.KeyW ? 1 : 0) - (K.KeyS ? 1 : 0) + (TS.sprint ? 1 : TS.f), -1, 1), s = clamp((K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0) + TS.s, -1, 1), u = (K.Space ? 1 : 0) - (K.KeyC || K.ControlLeft ? 1 : 0);   // keys or the touch stick
   me.pitch = clamp(me.pitch, v.k === 'tank' ? -0.6 : -1.25, 1.1);
   // the camera, behind and above (or in the gunner's sight)
-  const d = dirFrom(me.yaw, me.pitch), zoom = vZoom && v.k === 'tank';
-  if (zoom) vCam.set(v.x, v.y + 2.75, v.z).addScaledVector(V3(dirFrom(v.ty, 0)), 0.6);
+  const d = dirFrom(me.yaw, me.pitch), zoom = v.k === 'tank' ? vZoom : v.k === 'heli' && (vZoom || !!K.ShiftLeft);   // the gunship's sight: hold Shift (touch: the eye button)
+  if (zoom && v.k === 'tank') vCam.set(v.x, v.y + 2.75, v.z).addScaledVector(V3(dirFrom(v.ty, 0)), 0.6);
+  else if (zoom) vCam.set(v.x, v.y - 1.5, v.z).addScaledVector(V3(dirFrom(v.yaw, 0)), 4);   // just ahead of the chin gun
   else {
     vCam.set(v.x - d[0] * V.cam[0], v.y + V.cam[1] - d[1] * V.cam[0] * 0.8, v.z - d[2] * V.cam[0]);
     vCam.y = Math.max(vCam.y, floorAt(BOXES, vCam.x, vCam.z, 0.4, vCam.y + 2, MAP.size) + 0.7);
@@ -1754,7 +1756,7 @@ function updateVehicle(dt, t) {
   vKick *= 1 - Math.min(1, dt * 8);
   cam.position.copy(vCam).addScaledVector(V3(d), -vKick);
   cam.rotation.set(me.pitch + rnd(-shake, shake), me.yaw + rnd(-shake, shake), v.k === 'jet' && !zoom ? -v.roll * 0.25 : 0);
-  const fov = zoom ? 26 : v.k === 'jet' ? 72 + Math.max(0, v.spd - 40) * 0.12 : 74;
+  const fov = zoom ? (v.k === 'heli' ? 30 : 26) :v.k === 'jet' ? 72 + Math.max(0, v.spd - 40) * 0.12 : 74;
   if (Math.abs(cam.fov - fov) > 0.01) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 8); cam.updateProjectionMatrix(); }
   rides.mine(v.id, v.k === 'jet' ? (v.spd - 50) * 8 : v.k === 'tank' ? Math.abs(v.spd) * 40 : Math.hypot(v.vx, v.vz) * 12 + v.vy * 20);
   // the reticle: where the gun itself would hit now
@@ -1957,7 +1959,7 @@ function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).text
 function updateHud(dt, t) {
   if (TOUCH) {
     touch.show(inGame && $('pauseOv').hidden && !chatOpen);
-    touch.paint({ alive: srv.al, aiming, ads, stance, voice: voiceOn && !!net?.sendBin, wait: phase === 'wait', ride: !!srv.al && (!!myV || !!vNearE), veh: myV?.k || '' });
+    touch.paint({ alive: srv.al, aiming, ads, stance, voice: voiceOn && !!net?.sendBin, wait: phase === 'wait', ride: !!srv.al && (!!myV || !!vNearE), veh: myV?.k || '', zoom: vZoom });
   }
   const W = WEAPONS[cur];
   setText('sR', score[0]); setText('sB', score[1]); setText('clock', fmtT(timeLeft));
