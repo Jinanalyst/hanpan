@@ -243,7 +243,7 @@ button.srv{background:none;border-color:transparent;padding:4px 8px}button.srv:h
 /* ---------------- touch controls (phones and tablets) ---------------- */
 #touch{position:fixed;inset:0;z-index:5;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #touch[hidden]{display:none}
-#touch .stick{position:absolute;left:18%;top:70%;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;border:2px solid rgba(216,201,163,.35);background:rgba(20,24,14,.25);opacity:.45;pointer-events:none;transition:opacity .15s}
+#touch .stick{position:absolute;left:18%;top:70%;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;border:2px solid rgba(216,201,163,.35);background:rgba(20,24,14,.3);opacity:.75;pointer-events:none;transition:opacity .15s}
 #touch .stick.live{opacity:1}
 #touch .stick i{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:rgba(216,201,163,.55);box-shadow:0 0 0 2px rgba(20,24,14,.4)}
 #touch .stick.sprint{border-color:var(--tan)}#touch .stick.sprint i{background:var(--tan)}
@@ -287,3 +287,4 @@ body.touch #pauseOv{z-index:6;overflow:auto}
 #rotate{display:none}
 @media(orientation:portrait){body.touch.playing #rotate{display:flex;position:fixed;inset:0;z-index:30;align-items:center;justify-content:center;padding:24px;text-align:center;background:#1d2016;font:400 22px 'Black Ops One',sans-serif;color:var(--tan)}}
 @media(max-height:420px){#touch .tb{transform:scale(.88)}}
+#menu .ctl{display:flex;align-items:center;gap:10px;margin:10px 0 2px}#menu .ctl select{flex:1;max-width:280px}

@@ -1176,8 +1176,10 @@ document.addEventListener('pointerlockchange', () => {
 document.addEventListener('pointerlockerror', () => { lockFailed = true; $('pauseOv').hidden = true; });
 
 /* ---------------- touch (phones and tablets) ---------------- */
-const TOUCH = isTouch();
-const touch = TOUCH ? createTouch({
+// 'auto' follows the last real input: a finger turns the touch buttons on, a real mouse turns them off.
+let ctlMode = ['auto', 'touch', 'pc'].includes(store.get('hanpan-ctl', 'auto')) ? store.get('hanpan-ctl', 'auto') : 'auto';
+let TOUCH = ctlMode === 'touch' || (ctlMode === 'auto' && isTouch());
+const touch = createTouch({
   look(dx, dy) {
     if (!inGame || !srv.al) return;
     const k = 0.0042 * sens * (cam.fov / 78);
@@ -1193,13 +1195,31 @@ const touch = TOUCH ? createTouch({
     if (w && w !== cur) { cur = w; switchT = nowS(); reloadT = 0; send({ t: 'w', w }); }
   },
   pause() { if (!inGame) return; trigger = ads = false; stopAiming(); $('pauseOv').hidden = false; },
-}) : null;
-const TS = touch ? touch.state : { f: 0, s: 0, sprint: false };
-if (TOUCH) {
-  document.body.classList.add('touch');
-  $('sensLbl').firstChild.textContent = 'Look sensitivity ';
-  $('ctlNote').textContent = 'On a phone: left thumb moves (push past the ring to sprint), drag on the right to look, buttons for the rest. Hold your phone sideways.';
+});
+const TS = touch.state;
+function setTouch(on) {
+  TOUCH = on;
+  document.body.classList.toggle('touch', on);
+  $('sensLbl').firstChild.textContent = on ? 'Look sensitivity ' : 'Mouse sensitivity ';
+  if (!on) touch.show(false);
+  if (inGame) {
+    if (on && document.pointerLockElement) document.exitPointerLock();
+    if (on) $('pauseOv').hidden = true;
+    else if (document.pointerLockElement !== canvas) { trigger = ads = false; $('pauseOv').hidden = false; }   // click Resume to take the mouse
+  }
 }
+setTouch(TOUCH);
+addEventListener('pointerdown', e => {
+  if (ctlMode !== 'auto') return;
+  if (e.pointerType === 'touch' && !TOUCH) setTouch(true);
+  else if (e.pointerType === 'mouse' && TOUCH && !e.sourceCapabilities?.firesTouchEvents) setTouch(false);
+}, true);
+addEventListener('touchstart', () => { if (ctlMode === 'auto' && !TOUCH) setTouch(true); }, { capture: true, passive: true });
+const ctlSel = $('ctlMode'); ctlSel.value = ctlMode;
+ctlSel.onchange = () => {
+  ctlMode = ctlSel.value; store.set('hanpan-ctl', ctlMode);
+  setTouch(ctlMode === 'touch' || (ctlMode === 'auto' && isTouch()));
+};
 const sprintHeld = () => K.ShiftLeft || TS.sprint, forwardHeld = () => K.KeyW || TS.sprint;
 
 /* ---------------- getting ready ---------------- */
@@ -1597,7 +1617,7 @@ function updateLocal(dt, t) {
 let hudCache = {};
 function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
 function updateHud(dt, t) {
-  if (touch) {
+  if (TOUCH) {
     touch.show(inGame && $('pauseOv').hidden && !chatOpen);
     touch.paint({ alive: srv.al, aiming, ads, stance, nearWall: !!nearWall, onWall: !!me.wl, voice: voiceOn && !!net?.sendBin, wait: phase === 'wait' });
   }
