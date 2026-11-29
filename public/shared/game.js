@@ -6,7 +6,7 @@ import { WEAPONS, EQUIP, SIDEARMS, EXTRA_SLOTS, isPrimary, isSidearm, isEquip, i
 import { BOMBER, HELI, flightLife, bombRun, bombLands, heliAt, heliFiring } from './air.js';
 import { packGear, unpackGear, randomGear } from './gear.js';
 import { PACKET } from './adpcm.js';
-import { VEH, ENTER, RESPAWN_VEH, BOUND, newVehicle, parkVehicle, tankFit, floorAt, aimOf, muzzleOf, rayVeh, vehGap, vehCenter, airborne } from './vehicles.js';
+import { VEH, ENTER, RESPAWN_VEH, WRECK_BURN, BOUND, newVehicle, parkVehicle, tankFit, floorAt, aimOf, muzzleOf, rayVeh, vehGap, vehCenter, airborne } from './vehicles.js';
 import { MISSIONS, MISSION_IDS, CACHES, CACHE, HOLD, SUMMIT, TEAM_NAMES } from './himalaya.js';
 
 export const MATCH_TIME = 600;   // seconds
@@ -450,7 +450,7 @@ export class Room {
   wreck(v, p, w) {
     if (!v.alive) return;
     const owner = v.tm, d = v.dr && this.players.get(v.dr), c = vehCenter(v);
-    v.alive = false; v.hp = 0; v.back = now() + RESPAWN_VEH;
+    v.alive = false; v.hp = 0; v.back = now() + RESPAWN_VEH; v.gone = now() + WRECK_BURN; v.vy = 0;
     this.broadcast({ t: 'vk', id: v.id, by: p ? p.id : 0, p: c.map(r2) });
     if (d) { this.leaveVeh(d, false); this.kill(d, p && p !== d ? p : null, false, w); }
     else v.dr = 0;
@@ -460,7 +460,12 @@ export class Room {
 
   updateVehicles(dt, t) {
     for (const v of this.vehicles) {
-      if (!v.alive) { if (t >= v.back) parkVehicle(v, this.map.boxes, this.map.size); continue; }
+      if (!v.alive) {
+        if (t >= v.back) { parkVehicle(v, this.map.boxes, this.map.size); continue; }
+        const f = floorAt(this.map.boxes, v.x, v.z, 2, v.y + 0.5, this.map.size) - VEH[v.k].size[1];   // a wreck shot down in the air falls
+        if (v.y > f) { v.vy -= 20 * dt; v.y = Math.max(f, v.y + v.vy * dt); } else v.vy = 0;
+        continue;
+      }
       if (v.dr) { if (!this.players.has(v.dr)) v.dr = 0; continue; }
       if (airborne(v, this.map.boxes, this.map.size)) { this.wreck(v, null, 'crash'); continue; }   // nobody flies it
       if (v.k !== 'tank') v.y = Math.max(floorAt(this.map.boxes, v.x, v.z, 2, v.y + 0.5, this.map.size) - VEH[v.k].size[1], v.y - 6 * dt);
@@ -947,8 +952,9 @@ export class Room {
       ps.push(a);
     }
     const base = { t: 's', ts: t, ps, sc: [this.score.red, this.score.blue], tl: Math.ceil(this.timeLeft), ph: this.phase };
-    // vehicles: [id, kind, x, y, z, yaw, pitch, turret yaw, turret pitch, driver, health %, alive, team, roll]
-    if (this.vehicles.length) base.vs = this.vehicles.map(v => [v.id, v.k, r2(v.x), r2(v.y), r2(v.z), r2(v.yaw), r2(v.pitch), r2(v.ty), r2(v.tp), v.dr, Math.ceil(v.hp / VEH[v.k].hp * 100), v.alive ? 1 : 0, v.tm === 'red' ? 0 : 1, r2(v.roll || 0)]);
+    // vehicles: [id, kind, x, y, z, yaw, pitch, turret yaw, turret pitch, driver, health %, state, team, roll]
+    // state: 1 working, 0 a burning wreck, 2 the wreck has been cleared away (back at base soon)
+    if (this.vehicles.length) base.vs = this.vehicles.map(v => [v.id, v.k, r2(v.x), r2(v.y), r2(v.z), r2(v.yaw), r2(v.pitch), r2(v.ty), r2(v.tp), v.dr, Math.ceil(v.hp / VEH[v.k].hp * 100), v.alive ? 1 : t < v.gone ? 0 : 2, v.tm === 'red' ? 0 : 1, r2(v.roll || 0)]);
     for (const p of this.players.values()) {
       if (p.bot) continue;
       p.send({ ...base, me: {

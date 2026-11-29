@@ -25,6 +25,7 @@ export const VEH_GUNS = new Set(Object.keys(VEH_NAMES));
 export const ENTER = 4.5;        // metres from the vehicle's middle to get in with E
 export const BOUND = 300;        // aircraft stay this close to the middle of the land
 export const RESPAWN_VEH = 22;   // seconds until a destroyed vehicle is back at its base
+export const WRECK_BURN = 8;    // seconds a wreck burns where it fell before it is cleared away
 const G = 20;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));

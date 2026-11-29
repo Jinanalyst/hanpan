@@ -164,7 +164,8 @@ export function createVehicles({ scene, war, audio }) {
         s.yaw = lerpA(p[5], r[5], k); s.pitch = p[6] + (r[6] - p[6]) * k; s.ty = lerpA(p[7], r[7], k); s.tp = p[8] + (r[8] - p[8]) * k; s.roll = p[13] + (r[13] - p[13]) * k;
       }
       s.dr = r[9]; s.hp = r[10];
-      setWreck(e, !r[11]);
+      setWreck(e, r[11] !== 1);
+      e.gone = r[11] === 2; e.g.visible = !e.gone;   // the wreck has burnt out and been cleared away
     }
     for (const id of [...list.keys()]) if (!b.some(r => r[0] === id)) drop(id);
   }
@@ -172,6 +173,7 @@ export function createVehicles({ scene, war, audio }) {
 
   function update(dt, t, ground) {
     for (const e of list.values()) {
+      if (e.gone) continue;   // cleared away: no model, no smoke
       const { g, s, k } = e;
       g.position.set(s.x, s.y, s.z);
       if (k === 'tank') {   // the hull leans with the ground under it
