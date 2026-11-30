@@ -87,6 +87,8 @@ export const isEquip = e => typeof e === 'string' && Object.hasOwn(EQUIP, e);
 export const isWeapon = w => typeof w === 'string' && Object.hasOwn(WEAPONS, w);
 // Besides the primary (key 1) and sidearm (key 2), a kit carries up to this many more guns on keys 3, 4, 5.
 export const EXTRA_SLOTS = 3;
+// Everything in the store is free for everyone: no weapon or land is locked. Set to false to sell them again.
+export const ALL_FREE = true;
 export const FREE_WEAPONS = Object.keys(WEAPONS).filter(k => !WEAPONS[k].product);
 
 // Damage of one bullet or pellet before rounding.

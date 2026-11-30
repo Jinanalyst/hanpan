@@ -61,8 +61,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const room = new Room({ minPlayers: 0 }), got = [];
   const id = room.addPlayer('A', 'rifle', m => got.push(m), new Set(['weapon:dmr']), null, { sa: 'pistol', x: ['sniper', 'smg', 'rifle', 'dmr'] });
   const p = room.players.get(id);
-  assert.deepEqual(p.xs, ['sniper'], 'only the first three count; locked and repeated guns are dropped');
-  assert.deepEqual(got.find(m => m.t === 'tp').xs, ['sniper'], 'the spawn message lists the extras');
+  assert.deepEqual(p.xs, ['sniper', 'smg'], 'only the first three count; repeated guns are dropped');
+  assert.deepEqual(got.find(m => m.t === 'tp').xs, ['sniper', 'smg'], 'the spawn message lists the extras');
   assert.equal(p.mag.sniper, WEAPONS.sniper.mag, 'an extra gun spawns loaded');
   room.onMessage(id, { t: 'w', w: 'sniper' });
   assert.equal(p.w, 'sniper', 'switch to an extra gun');
@@ -357,14 +357,13 @@ for (const id of MAP_IDS) {
   for (const id of [...paid.map(k => WEAPONS[k].product), ...MAP_LIST.filter(m => m.product).map(m => m.product)]) assert.ok(sql.includes(`('${id}',`), id + ' is in the catalogue');
   const room = new Room({ minPlayers: 0 }), sent = [];
   const pl = (lo, owned) => room.players.get(room.addPlayer('P', lo, m => sent.push(m), owned));
-  assert.equal(pl('smg').lo, 'rifle', 'not owned: falls back to the Carbine');
+  assert.equal(pl('smg').lo, 'smg', 'everything is free: no purchase needed');
   assert.equal(pl('smg', new Set(['weapon:smg'])).lo, 'smg');
-  assert.equal(pl('lmg', new Set(['weapon:smg'])).lo, 'rifle');
+  assert.equal(pl('lmg', new Set(['weapon:smg'])).lo, 'lmg');
   assert.equal(pl('lmg', 'all').lo, 'lmg', 'practice');
   for (const bad of ['pistol', '__proto__', 'constructor', null, {}]) assert.equal(pl(bad, 'all').lo, 'rifle');
   const x = pl('smg');
-  room.onMessage(x.id, { t: 'w', w: 'smg' }); assert.equal(x.w, 'rifle', 'cannot switch to a locked weapon');
-  room.onMessage(x.id, { t: 'lo', lo: 'smg' }); room.spawn(x); assert.equal(x.w, 'rifle', 'cannot respawn with a locked weapon');
+  assert.equal(x.w, 'smg', 'spawns with a store weapon for free');
   // shotgun: pellets add up to one hit report
   const r2 = new Room({ minPlayers: 0 }), got = [];
   const A = r2.players.get(r2.addPlayer('A', 'shotgun', m => got.push(m), 'all')), B = r2.players.get(r2.addPlayer('B', 'rifle', () => {}));
@@ -690,14 +689,13 @@ for (const id of MAP_IDS) {
     assert.deepEqual(extra.map(land), ['frost', 'compound', 'compound']);
     const after = await (await fetch(`http://localhost:${port}/status`)).json();
     assert.deepEqual(after.rooms.map(r => [r.map, r.humans]), [['compound', 4], ['frost', 1]]);
-    // paid land and weapon: only for the owner, decided on the server
+    // store land and weapon: free for everyone, signed in or not
     const [own, guest, forged, gun] = await Promise.all([join('Own', 'palace', 'a.b.owner', 'dmr'), join('Guest', 'palace', undefined, 'dmr'), join('Forged', 'palace', 'a.b.forged'), join('Gun', 'harbor', undefined, 'dmr')]);
     const w = own.got.find(m => m.t === 'welcome');
     assert.deepEqual([w.map, w.lo], ['palace', 'dmr']);
-    assert.deepEqual(guest.got, [{ t: 'deny', why: 'land' }]);
-    assert.deepEqual(forged.got, [{ t: 'deny', why: 'check' }]);
-    assert.equal(gun.got.find(m => m.t === 'welcome').lo, 'rifle');
-    for (let i = 0; i < 3; i++) assert.notEqual(land(await join('Any' + i, 'any')), 'palace', 'any never opens a locked land');
+    assert.equal(guest.got.find(m => m.t === 'welcome').map, 'palace');
+    assert.equal(forged.got.find(m => m.t === 'welcome').map, 'palace');
+    assert.equal(gun.got.find(m => m.t === 'welcome').lo, 'dmr');
     // a real city online: both clients and the server agree on every wall, so walking is never corrected and walls cannot be entered
     {
       const [g1, g2] = await Promise.all([join('City1', 'gangnam'), join('City2', 'gangnam')]), city = addCity(JSON.parse(fs.readFileSync(new URL('../public/maps/gangnam.json', import.meta.url), 'utf8')));
@@ -744,12 +742,12 @@ for (const id of MAP_IDS) {
     {
       const api = (p, o) => fetch(`http://localhost:${port}${p}`, o);
       const { lands } = await (await api('/fight/lands')).json();
-      assert.ok(lands.some(l => l.id === 'ruins') && !lands.some(l => l.id === 'palace'), 'only free lands');
+      assert.ok(lands.some(l => l.id === 'ruins') && lands.some(l => l.id === 'palace'), 'every land, now that all are free');
       const make = body => api('/fight', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       assert.equal((await make({ n: 3, map: 'ruins' })).status, 400);
       assert.equal((await make({ n: '5', map: 'ruins' })).status, 400);
       { const big = await (await make({ n: 5, map: 'ruins' })).json(); assert.equal(big.n, 5, '5 vs 5'); }
-      assert.equal((await make({ n: 1, map: 'palace' })).status, 400, 'no paid land');
+      assert.equal((await make({ n: 1, map: 'palace' })).status, 200, 'a former store land works for fights');
       assert.equal((await api('/fight', { method: 'POST', headers: { origin: 'https://evil.example' }, body: '{"n":1,"map":"ruins"}' })).status, 403);
       const f = await (await make({ n: 1, map: 'ruins' })).json();
       assert.ok(/^[a-z0-9]{10}$/.test(f.code) && f.land && f.players === 0);

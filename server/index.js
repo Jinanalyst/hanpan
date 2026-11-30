@@ -9,6 +9,7 @@ import { WebSocketServer } from 'ws';
 import { Room } from '../public/shared/game.js';
 import { isMap, isReady, canPlay, randomMap, addCity, getMap, MAP_LIST, DEFAULT_MAP } from '../public/shared/map.js';
 import { REAL } from '../public/shared/realcities.js';
+import { ALL_FREE } from '../public/shared/weapons.js';
 import { ownedBy } from './owned.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -33,7 +34,7 @@ let roomSeq = 1;
 // never shows up in matchmaking. A code lasts FIGHT_LIFE after it was made or last played.
 const fights = new Map();   // code -> { n, map, at, room }
 const FIGHT_LIFE = 3 * 3600e3, MAX_FIGHTS = 500, FIGHT_KILLS = { 1: 10, 2: 15, 5: 20 };
-const fightLands = () => MAP_LIST.filter(m => !m.product && isReady(m.id)).map(m => ({ id: m.id, name: m.name, city: !!m.city }));   // free lands, so everyone invited can play
+const fightLands = () => MAP_LIST.filter(m => (ALL_FREE || !m.product) && isReady(m.id)).map(m => ({ id: m.id, name: m.name, city: !!m.city }));   // free lands, so everyone invited can play
 const made = new Map();     // address -> fights made in the last minute
 setInterval(() => {
   made.clear();

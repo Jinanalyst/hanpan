@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { getMap, isMap, isReal, isReady, addCity, canPlay, randomMap, groundAt, MAP_LIST, DEFAULT_MAP } from './shared/map.js';
 import { PHYS, NADE_DT, step, stepNade, nadeStart, stanceEye, fitStance, WALL, alongWall, leanOff, wallAt, lowWall, findWall, peekRoom, dirFrom, hits, rayMap, hitbox } from './shared/physics.js';
-import { WEAPONS, EQUIP, PRIMARIES, SIDEARMS } from './shared/weapons.js';
+import { ALL_FREE, WEAPONS, EQUIP, PRIMARIES, SIDEARMS } from './shared/weapons.js';
 import { SLOTS, itemsOf, packGear, unpackGear } from './shared/gear.js';
 import { loadProfile, saveProfile, activeKit, loadName, saveName, addRecord, kitGuns } from './profile.js';
 import { makeSoldier, setWeapon, disposeSoldier, outfit, soldierReady } from './soldier.js';
@@ -1472,7 +1472,7 @@ function paintBattle() {
 for (const i of document.querySelectorAll('input[data-battle]')) i.oninput = () => { battle.volume = i.value / 100; store.set('hanpan-battle', battle.volume); paintBattle(); };
 paintBattle();
 let owned = new Set();
-const locked = product => !!product && !owned.has(product);
+const locked = product => !ALL_FREE && !!product && !owned.has(product);
 // The same weapon choices are in the main menu and on the pause screen.
 const PICKS = { lo: PRIMARIES, sa: SIDEARMS, eq: Object.keys(EQUIP) };
 for (const s of document.querySelectorAll('select[data-pick]')) {
@@ -1516,7 +1516,7 @@ for (const { id, name, desc, product, city } of [...LANDS, { id: 'any', name: 'A
   const b = document.createElement('button'), n = document.createElement('b'), d = document.createElement('small');
   b.type = 'button'; b.dataset.land = id; b.dataset.group = id === 'any' ? 'all' : city ? 'city' : 'field'; n.textContent = name; d.textContent = desc;
   if (id === 'any') { const q = document.createElement('span'); q.className = 'any'; q.textContent = '?'; q.ariaHidden = 'true'; b.append(q); } else b.append(floorPlan(getMap(id)));
-  if (product) { const l = document.createElement('i'); l.className = 'lock'; b.append(l); b.dataset.product = product; }
+  if (product && !ALL_FREE) { const l = document.createElement('i'); l.className = 'lock'; b.append(l); b.dataset.product = product; }
   b.append(n, d); $('landSeg').append(b);
 }
 let landTab = land !== 'any' && !MAP_LIST.find(m => m.id === land).city ? 'field' : 'city';

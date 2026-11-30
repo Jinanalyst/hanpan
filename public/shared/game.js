@@ -2,7 +2,7 @@
 // the browser runs the same code for offline practice.
 import { getMap, randomRoute, groundAt } from './map.js';
 import { PHYS, NADE_DT, step, stepNade, nadeStart, stanceH, stanceEye, fitStance, leanOff, eyeOf, wallAt, peekRoom, rayMap, rayBox, dirFrom, hits, hitbox } from './physics.js';
-import { WEAPONS, EQUIP, SIDEARMS, EXTRA_SLOTS, isPrimary, isSidearm, isEquip, isWeapon, damageAt } from './weapons.js';
+import { ALL_FREE, WEAPONS, EQUIP, SIDEARMS, EXTRA_SLOTS, isPrimary, isSidearm, isEquip, isWeapon, damageAt } from './weapons.js';
 import { BOMBER, HELI, flightLife, bombRun, bombLands, heliAt, heliFiring } from './air.js';
 import { packGear, unpackGear, randomGear } from './gear.js';
 import { PACKET } from './adpcm.js';
@@ -69,7 +69,7 @@ export class Room {
   teamSize(t) { let n = 0; for (const p of this.players.values()) if (p.team === t) n++; return n; }
 
   // owned: Set of bought product ids, or 'all' (bots and offline practice)
-  canUse(p, w) { const id = WEAPONS[w].product; return !id || p.owned === 'all' || p.owned.has(id); }
+  canUse(p, w) { const id = WEAPONS[w].product; return ALL_FREE || !id || p.owned === 'all' || p.owned.has(id); }
   pickPrimary(p, lo) { return isPrimary(lo) && this.canUse(p, lo) ? lo : 'rifle'; }
 
   // What the player carries from the next spawn on. Anything invalid or not owned becomes the standard issue.

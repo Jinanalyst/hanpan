@@ -1,6 +1,6 @@
 // Character page: dress the soldier, choose weapons and equipment, keep three kits. Everything saves as you pick.
 import * as THREE from 'three';
-import { WEAPONS, EQUIP, PRIMARIES, SIDEARMS, damageAt } from './shared/weapons.js';
+import { ALL_FREE, WEAPONS, EQUIP, PRIMARIES, SIDEARMS, damageAt } from './shared/weapons.js';
 import { GEAR, SLOTS, itemsOf, cleanGear, randomGear, packGear } from './shared/gear.js';
 import { cleanName } from './shared/game.js';
 import { loadProfile, saveProfile, activeKit, loadName, saveName, loadRecord, cleanExtras } from './profile.js';
@@ -16,14 +16,14 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 let profile = loadProfile(), owned = new Set(), team = 'red', slot = 'lo', sidearm = false;
 const kit = () => activeKit(profile);
-const locked = product => !!product && !owned.has(product);
+const locked = product => !ALL_FREE && !!product && !owned.has(product);
 
 /* ---- slots: weapons and equipment first, then the outfit ---- */
 const EMPTY = { name: 'Empty', desc: 'Nothing on this key.' };
 const isX = s => /^x\d$/.test(s), xi = s => +s[1];
 const gunSlot = s => s === 'lo' || s === 'sa' || isX(s);
 const LOAD = {
-  lo: { name: 'Primary', view: 'gun', ids: PRIMARIES, of: id => WEAPONS[id], note: 'Every weapon is free to try in Practice. Locked ones need the Store to be used online.' },
+  lo: { name: 'Primary', view: 'gun', ids: PRIMARIES, of: id => WEAPONS[id], note: ALL_FREE ? 'Every weapon is free, online and in Practice.' : 'Every weapon is free to try in Practice. Locked ones need the Store to be used online.' },
   sa: { name: 'Sidearm', view: 'gun', ids: SIDEARMS, of: id => WEAPONS[id], note: 'Press 2 in a match to draw it.' },
   // extra guns on keys 3 to 5: any weapon, or nothing
   ...Object.fromEntries([3, 4, 5].map((n, i) => ['x' + i, {
@@ -131,7 +131,7 @@ function paintItems() {
     b.append(cv, el('b', '', itemName(slot, id)));
     if (o?.desc) b.append(el('small', '', o.desc));
     if (o?.dmg && o.mag) b.append(stats(o));
-    if (o?.product) b.append(el('i', 'lock', locked(o.product) ? 'Locked online' : 'Owned'));
+    if (o?.product && !ALL_FREE) b.append(el('i', 'lock', locked(o.product) ? 'Locked online' : 'Owned'));
     b.onclick = () => pick(id);
     jobs.push([id, cv]);
     return b;

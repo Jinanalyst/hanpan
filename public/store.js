@@ -1,7 +1,7 @@
 // Store page. Prices come from the database; buying opens a NOWPayments invoice made by the server.
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { client, configured, currentUser, maybeSignedIn, accessToken, ownedProducts, walletOf, shortWallet } from './auth.js';
-import { WEAPONS, damageAt } from './shared/weapons.js';
+import { ALL_FREE, WEAPONS, damageAt } from './shared/weapons.js';
 import { MAP_LIST, getMap } from './shared/map.js';
 import { floorPlan } from './floorplan.js';
 
@@ -40,7 +40,8 @@ function paint() {
   for (const g of goods) {
     const card = el('article', 'good'), price = prices?.get(g.id), foot = el('div', 'foot');
     card.append(g.art(), el('h3', '', g.name), el('p', '', g.desc), foot);
-    if (owned.has(g.id)) foot.append(el('b', 'own', 'Owned'));
+    if (ALL_FREE) foot.append(el('b', 'own', 'Free'));
+    else if (owned.has(g.id)) foot.append(el('b', 'own', 'Owned'));
     else {
       foot.append(el('b', 'price', price ? money(price) : ''));
       const b = el('button', 'primary', price ? (user ? 'Buy' : 'Log in to buy') : 'Not on sale');

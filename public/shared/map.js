@@ -10,6 +10,7 @@ import { stairs, stall, pavilion, spawnLine } from './landkit.js';
 import { CITIES } from './cities.js';
 import { FRONTS } from './fronts.js';
 import { REAL } from './realcities.js';
+import { ALL_FREE } from './weapons.js';
 import { DAY } from './osmgeo.js';
 import { boxGrid, findBox } from './physics.js';
 
@@ -250,7 +251,7 @@ export const isReal = id => REAL.some(c => c.id === id);
 export const isMap = id => typeof id === 'string' && (Object.hasOwn(DEFS, id) || isReal(id));
 export const isReady = id => isMap(id) && (!isReal(id) || !!built[id]);
 // Is this land free, or owned? owned is a Set of store product ids.
-export const canPlay = (id, owned) => isMap(id) && (!DEFS[id]?.product || !!owned?.has(DEFS[id].product));
+export const canPlay = (id, owned) => isMap(id) && (ALL_FREE || !DEFS[id]?.product || !!owned?.has(DEFS[id].product));
 export function randomMap(owned) {
   const ids = [...MAP_IDS, ...REAL.map(c => c.id).filter(isReady)].filter(id => canPlay(id, owned));
   return ids[Math.floor(Math.random() * ids.length)];
