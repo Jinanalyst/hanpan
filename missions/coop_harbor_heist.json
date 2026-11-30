@@ -1,0 +1,23 @@
+{
+  "id": "coop_harbor_heist",
+  "chapter": 10,
+  "story": false,
+  "title": "Co-op: Saltmouth Heist",
+  "briefing": "A Halden Group shipment of gold sits on a warehouse roof in Saltmouth Harbor, waiting for a helicopter that comes at dawn. It is too well guarded for one person.\n\nBring a crew of 2 to 4 (press P to invite people nearby). Clear the yard, grab the crate from the roof, then hold the road until the boat picks it up.",
+  "start": { "x": 400, "z": 728, "radius": 4 },
+  "players": { "min": 2, "max": 4 },
+  "objectives": [
+    { "type": "goto", "text": "Get into the warehouse yard", "target": { "x": 440, "z": 790 }, "radius": 12 },
+    { "type": "eliminate", "text": "Clear the yard", "group": "yard_guards" },
+    { "type": "acquire", "text": "Take the gold crate from the warehouse roof", "item": { "name": "Gold crate", "x": 427.2, "z": 809.2, "roof": true } },
+    { "type": "defend", "text": "Hold the road until the boat arrives", "target": { "x": 400, "z": 760 }, "radius": 22, "seconds": 75 }
+  ],
+  "enemies": [
+    { "group": "yard_guards", "spawn": { "x": 460, "z": 800 }, "count": 8, "spread": 24, "weapon": "rifle", "hp": 110, "trigger": 0 },
+    { "group": "halden_response", "spawn": { "x": 560, "z": 720 }, "count": 5, "spread": 6, "weapon": "smg", "trigger": 3, "delay": 4, "behavior": "assault" },
+    { "group": "halden_response", "spawn": { "x": 400, "z": 876 }, "count": 5, "spread": 6, "weapon": "rifle", "trigger": 3, "delay": 30, "behavior": "assault" },
+    { "group": "halden_response", "spawn": { "x": 240, "z": 720 }, "count": 4, "spread": 6, "weapon": "lmg", "hp": 160, "trigger": 3, "delay": 50, "behavior": "assault" }
+  ],
+  "reward": { "money": 3000, "xp": 500 },
+  "next": null
+}

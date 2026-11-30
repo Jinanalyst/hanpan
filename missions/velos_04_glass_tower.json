@@ -1,0 +1,18 @@
+{
+  "id": "velos_04_glass_tower",
+  "chapter": 4,
+  "title": "The Glass Tower",
+  "briefing": "Every crate on the manifest is signed for by Halden Group, from the top floor of the tallest tower on Velos Square. Their private security keeps a drive on the roof that links the Crew, the docks and the city council.\n\nTake the lift from the street door, clear the roof and bring the drive down.",
+  "start": { "x": 0, "z": 0, "radius": 3 },
+  "objectives": [
+    { "type": "goto", "text": "Go to the tower's lift door", "target": { "x": 39, "z": -8 }, "radius": 3 },
+    { "type": "goto", "text": "Ride the lift to the roof", "target": { "x": 39, "z": -39, "roof": true }, "radius": 14 },
+    { "type": "eliminate", "text": "Clear the roof", "group": "roof_security" },
+    { "type": "acquire", "text": "Take the encrypted drive", "item": { "name": "Encrypted drive", "x": 28, "z": -50, "roof": true } }
+  ],
+  "enemies": [
+    { "group": "roof_security", "spawn": { "x": 39, "z": -39, "roof": true }, "count": 5, "spread": 14, "weapon": "dmr", "hp": 110, "accuracy": 0.4, "trigger": 1 }
+  ],
+  "reward": { "money": 2000, "xp": 400 },
+  "next": "velos_05_greyridge"
+}

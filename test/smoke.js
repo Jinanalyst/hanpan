@@ -859,4 +859,136 @@ function wallDist(x, z, a, b) { const dx = b[0] - a[0], dz = b[1] - a[1], k = Ma
   console.log('ok  battle voices: ' + VOICES.length + ' files, ' + Object.values(LINES).flat().length + ' lines, ' + Math.round(bytes.reduce((a, b) => a + b) / 1024) + ' KB');
 }
 
+// 10) Velos City: the world, its stairs, the mission files, and the open-world server (parties, co-op, progress)
+{
+  const W = await import('../public/shared/velos/world.js');
+  const MS = await import('../public/shared/velos/missions.js');
+  const { loadMissions } = await import('../server/velos.js');
+  // every chunk builds quickly, every district is there, and the city is bigger than 2 km each way
+  const t0 = performance.now(), seen = new Set();
+  let landRows = 0, ups = { stairs: [], lift: 0 };
+  for (let cz = 0; cz < W.WORLD.n; cz++) {
+    let land = false;
+    for (let cx = 0; cx < W.WORLD.n; cx++) {
+      const c = W.chunkData(cx, cz); seen.add(c.district); land ||= c.district !== 'sea';
+      for (const b of c.buildings) if (b.up === 'stairs') ups.stairs.push({ ...b, d: c.district }); else if (b.up === 'lift') ups.lift++;
+      for (const b of c.boxes) assert.ok(b.min.every((v, i) => v <= b.max[i]), 'boxes are not inside out');
+    }
+    landRows += land;
+  }
+  const ms = performance.now() - t0;
+  assert.deepEqual([...seen].sort(), ['downtown', 'harbor', 'industrial', 'mountains', 'sea', 'slums']);
+  assert.ok(landRows * W.WORLD.chunk >= 2000 && W.WORLD.n * W.WORLD.chunk >= 2000, 'at least 2 km by 2 km of land');
+  assert.ok(ms < 3000, 'the whole city builds in under 3 s (took ' + ms.toFixed(0) + ' ms)');
+  // the same seed gives the same city
+  assert.equal(W.hash(3, 4, 5), W.hash(3, 4, 5));
+  // walls stop bullets; the mountains are solid ground
+  assert.ok(W.rayWorld([0, 1.6, 0], [1, 0, 0], 300) < 80, 'a ray down a downtown street meets a building');
+  assert.ok(W.rayWorld([80, W.heightAt(80, -800) + 1, -800], [0, 0, -1], 400) < 400, 'a level ray into the hills meets the ground');
+  // outside stairs really take you to the roof: walk a body around the lane until it stands on top
+  const climb = b => {
+    const p = { x: b.x0 - 0.3, y: 0, z: b.z1 + 0.75, vx: 0, vy: 0, vz: 0, ground: true, cr: 0 };
+    const lane = [[b.x1 + 0.75, b.z1 + 0.75], [b.x1 + 0.75, b.z0 - 0.75], [b.x0 - 0.75, b.z0 - 0.75], [b.x0 - 0.75, b.z1 + 0.75]];
+    let k = 0;
+    for (let i = 0; i < 60 * 90; i++) {
+      const top = p.y >= b.h - 0.45, [gx, gz] = top ? [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2] : lane[k % 4];
+      const dx = gx - p.x, dz = gz - p.z, d = Math.hypot(dx, dz);
+      if (!top && d < 0.4) { k++; continue; }
+      if (top && d < 1) break;
+      W.moveBody(p, dx / d, dz / d, 4, 1 / 60);
+    }
+    return p.y;
+  };
+  const pick = d => ups.stairs.filter(b => b.d === d).slice(0, 3);
+  for (const b of [...pick('slums'), ...pick('industrial'), ...pick('harbor'), ...pick('downtown')]) {
+    const y = climb(b);
+    assert.ok(Math.abs(y - b.h) < 0.3, `${b.d} building at ${b.x0.toFixed(0)},${b.z0.toFixed(0)}: the stairs reach the ${b.h} m roof (got to ${y.toFixed(1)} m)`);
+  }
+  // lifts: both ends stand on something
+  const door = W.chunkAt(39, -39).doors.find(d => d.to.y > 100);
+  assert.ok(door && Math.abs(W.topAt(door.to.x, door.to.z, 1e4, 12) - door.to.y) < 0.01, 'the tower lift lands on the roof');
+  // the mission files: all load, the story runs from chapter 1 to the end, every point is near open ground
+  const { missions, problems } = loadMissions((await import('node:url')).fileURLToPath(new URL('../missions', import.meta.url)));
+  assert.deepEqual(problems, [], 'mission files load without problems');
+  const byId = new Map(missions.map(m => [m.id, m])), pre = MS.prerequisites(missions);
+  let chain = missions.find(m => m.story && !pre.get(m.id).length), steps = 0;
+  for (const done = {}; chain; chain = byId.get(chain.next)) { assert.ok(MS.available(chain, done, pre), chain.id + ' opens in order'); done[chain.id] = 1; steps++; }
+  assert.ok(steps >= 5, 'a story of at least five missions');
+  for (const m of missions) {
+    const pts = [m.start, ...m.objectives.flatMap(o => [o.target, o.item]), ...m.enemies.map(e => e.spawn)].filter(Boolean);
+    for (const q of pts) { const s = W.freeSpot(q.x, q.z, q.roof); assert.ok(Math.hypot(s.x - q.x, s.z - q.z) < 6, `${m.id}: ${q.x},${q.z} is open ground${q.roof ? ' (roof)' : ''}`); }
+  }
+  // the rules for a mission file catch mistakes
+  const bad = MS.cleanMission({ id: 'Bad Id', title: '', briefing: 'x', start: { x: 0, z: 9999 }, objectives: [{ type: 'eliminate', text: 'x', group: 'nobody' }], enemies: [{ group: 'a', spawn: { x: 0, z: 0 }, trigger: 3 }] });
+  assert.ok(bad.errors.length >= 5, 'bad files are refused with reasons: ' + bad.errors.join(' | '));
+  assert.deepEqual(MS.totals({ velos_01_arrival: 1, velos_02_lowtown: 1 }, byId), { money: 1150, xp: 280, level: 2 });
+  console.log(`ok  velos city: ${W.WORLD.n ** 2} chunks in ${ms.toFixed(0)} ms, ${ups.stairs.length} buildings with outside stairs, ${ups.lift} with lifts, ${missions.length} missions`);
+
+  // the open-world server
+  const port = 3997, data = fs.mkdtempSync((await import('node:os')).tmpdir() + '/velos-');
+  const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(port), VELOS_DATA: data, SUPABASE_URL: '', SUPABASE_KEY: '' }, stdio: 'pipe' });
+  try {
+    await sleep(800);
+    const list = await new Promise(res => http.get(`http://localhost:${port}/velos/missions`, r => { let b = ''; r.on('data', c => b += c); r.on('end', () => res(JSON.parse(b))); }));
+    assert.equal(list.missions.length, missions.length, 'the server hands out the missions');
+    const hello = (key, done = []) => new Promise((res, rej) => {
+      const c = { ws: new WebSocket(`ws://localhost:${port}/velos/ws`), got: [] };
+      c.ws.on('open', () => c.ws.send(JSON.stringify({ t: 'hello', key, name: key.slice(0, 6), done })));
+      c.ws.on('message', d => c.got.push(JSON.parse(d)));
+      c.ws.on('error', rej);
+      c.send = m => c.ws.send(JSON.stringify(m));
+      c.last = t => c.got.filter(m => m.t === t).pop();
+      setTimeout(() => res(c), 400);
+    });
+    // offline claims: a mission that is not open yet is refused, the first one is kept
+    const a = await hello('AlphaKeyAlphaKey01', ['velos_02_lowtown', 'velos_01_arrival']);
+    assert.deepEqual(Object.keys(a.last('prog').done).sort(), ['velos_01_arrival', 'velos_02_lowtown'], 'claims are kept in story order');
+    const c = await hello('CharlieKeyCharlie1', ['velos_03_ironworks', 'coop_harbor_heist']);
+    assert.deepEqual(Object.keys(c.last('prog').done), [], 'claims out of order and co-op claims are refused');
+    const b = await hello('BravoKeyBravoKey01');
+    const ida = a.last('welcome').id, idb = b.last('welcome').id;
+    // positions: you see who is near; a long jump to nowhere is sent back
+    for (const [x, q] of [[400, a], [404, b], [-900, c]]) q.send({ t: 'p', x, y: 0, z: 730, yaw: 0, pitch: 0, sp: 0, hp: 100 });
+    await sleep(300);
+    assert.ok(a.got.some(m => m.t === 'who' && m.id === idb) && !a.got.some(m => m.t === 'who' && m.name === 'Charli'), 'near players are seen, far ones are not');
+    b.send({ t: 'p', x: 404, y: 0, z: 300, yaw: 0, pitch: 0, sp: 0, hp: 100 });
+    await sleep(150);
+    assert.ok(b.last('tp') && b.last('tp').z === 730, 'a jump across the city is undone');
+    // party: invite, join, the leader's briefing reaches the member, both get ready, the co-op mission starts
+    a.send({ t: 'pi', id: idb }); await sleep(150);
+    assert.equal(b.last('inv')?.from, ida);
+    b.send({ t: 'pa', party: b.last('inv').party }); await sleep(150);
+    assert.equal(a.last('party').members.length, 2, 'two in the party');
+    a.send({ t: 'ms', m: 'coop_harbor_heist' }); await sleep(150);
+    assert.ok(!a.got.some(m => m.t === 'mgo'), 'no start before everyone is ready');
+    a.send({ t: 'mb', m: 'coop_harbor_heist' }); await sleep(150);
+    assert.equal(b.last('party').brief?.m, 'coop_harbor_heist', 'the member sees the briefing');
+    b.send({ t: 'mr', on: true }); await sleep(100);
+    a.send({ t: 'ms', m: 'coop_harbor_heist' }); await sleep(150);
+    assert.ok(a.last('mgo') && b.last('mgo') && a.last('mgo').host === ida, 'the co-op mission starts for both, the leader hosts');
+    // relays inside the session: enemies to the member, the member's hits to the host, the host's damage to the member
+    a.send({ t: 'es', e: [[1, 440, 0, 790, 0, 100, 1, 0, 0, 'rifle', 'yard_guards']], fx: [] });
+    b.send({ t: 'eh', e: 1, d: 999 });
+    a.send({ t: 'pd', to: idb, d: 12, from: 1 });
+    c.send({ t: 'eh', e: 1, d: 50 });   // not in the session: ignored
+    await sleep(150);
+    assert.equal(b.last('es')?.e[0][0], 1);
+    assert.deepEqual(a.got.filter(m => m.t === 'eh').map(m => [m.d, m.by]), [[120, idb]], 'hits are capped and only come from the party');
+    assert.equal(b.last('pd')?.d, 12);
+    // finishing in a few seconds does not count
+    a.send({ t: 'md', m: 'coop_harbor_heist' }); await sleep(150);
+    assert.ok(a.last('mx') && b.last('mx') && !a.got.some(m => m.t === 'mw'), 'a too-quick finish is refused');
+    // progress lives on disk under a hash of the key, never the key itself
+    await sleep(700);
+    const files = fs.readdirSync(data);
+    assert.ok(files.length >= 1 && files.every(f => /^k_[0-9a-f]{32}\.json$/.test(f)), 'progress files are named by hash');
+    assert.ok(!files.some(f => fs.readFileSync(data + '/' + f, 'utf8').includes('AlphaKey')), 'the key is not stored');
+    for (const q of [a, b, c]) q.ws.close();
+    console.log('ok  velos server: missions over HTTP, offline claims, nearby players, jump check, party, co-op relays, progress files');
+  } finally {
+    srv.kill();
+    fs.rmSync(data, { recursive: true, force: true });
+  }
+}
+
 console.log('all smoke tests passed');

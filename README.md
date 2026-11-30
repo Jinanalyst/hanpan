@@ -27,6 +27,7 @@
 | 로그인(선택) | 솔라나 지갑 서명으로 로그인(Supabase Auth). 로그인하지 않아도 게스트로 플레이 가능 |
 | 팀 대화 | V를 누르고 있는 동안 팀 음성, Enter로 팀 채팅. 음성은 게임 서버가 같은 팀에게만 중계(플레이어끼리 IP가 노출되지 않고 녹음하지 않음). Esc 화면에서 팀원별 음소거 |
 | 비공개 대결 | 채팅 서버에서 **Fight**를 눌러 1:1, 2:2 또는 5:5 대결을 만들면 서버 채팅에 참가 카드가 올라감. 링크(추측하기 어려운 코드)를 가진 사람만 들어올 수 있고 봇 없음. 양 팀이 다 차면 5초 뒤 시작, 대기 중에는 T로 팀 변경. 1:1은 10킬, 2:2는 15킬, 5:5는 20킬. 한 팀이 모두 나가면 남은 팀 승리. 무료 전장만 선택 가능 |
+| 벨로스 시티 (오픈월드) | `/velos.html`(메뉴의 **Velos City** 버튼). 2.4 km × 2.4 km 가상 도시: 항구(Saltmouth Harbor), 다운타운, 공업지대(Ironworks), 슬럼가(Lowtown), 산악지대(Greyridge Mountains)와 바다. 건물은 같은 시드로 모든 기기에서 똑같이 생성(로우폴리). 큰 도로·골목·옥상 진입로(바깥 계단, 리프트 문, 슬럼가 옥상 널빤지). 160 m 청크 단위 스트리밍, 3단계 LOD, 청크 단위 프러스텀 컬링. 3인칭 이동·사격, 미니맵, 큰 지도(M), 웨이포인트와 도로를 따라가는 GPS 선. `missions/*.json`에 적은 스토리 미션(5장)과 협동 미션, 노란 마커에서 E로 브리핑. 진행도는 브라우저와 서버에 저장. 최대 4인 파티(P). 작성법은 [docs/missions.md](docs/missions.md) |
 | 연습 모드 | 서버 없이 브라우저에서 봇과 대전. 서버와 **같은 게임 코드**를 그대로 실행 |
 
 ## 로컬 실행
@@ -104,6 +105,9 @@ location / {
 | `PORT` | 3000 | 서버 포트 |
 | `MAX_PER_ROOM` | 12 | 방 하나에 들어갈 수 있는 사람 수. 차면 새 방이 생김 |
 | `MIN_PLAYERS` | 6 | 사람이 이보다 적으면 봇으로 채움 |
+| `VELOS_DATA` | `data/velos` | 벨로스 시티 진행도 파일 폴더. 재배포 때 지워지는 호스팅이면 남는 디스크 경로로 지정 |
+| `VELOS_MAX` | 100 | 벨로스 시티 동시 접속 인원 |
+| `VELOS_DEV` | (없음) | `1`이면 먼 순간이동을 허용(미션 작성용 `velos.tp()`). **운영 서버에서는 켜지 마세요** |
 
 상태 확인: `GET /healthz`(헬스체크), `GET /status`(방 목록, 인원, 점수).
 
@@ -154,6 +158,16 @@ public/battle.js         전투 소리(병사 외침, 무전, 먼 총성·폭발
 public/shared/adpcm.js   음성 압축 (말하는 사람당 약 8KB/s)
 public/floorplan.js      전장 미니 평면도
 server/owned.js          플레이어가 가진 상품 조회 (비밀 키 불필요)
+server/velos.js          벨로스 시티: missions/ 읽기, 주변 플레이어 중계, 파티, 협동 미션 세션, 진행도 저장(data/velos/)
+missions/*.json          벨로스 시티 미션 (docs/missions.md)
+public/velos.html        벨로스 시티 페이지
+public/shared/velos/world.js    도시 생성(구역, 지형, 도로, 건물, 계단·리프트), 충돌, 레이캐스트 (서버·클라이언트·테스트 공용)
+public/shared/velos/missions.js 미션 파일 규칙, 스토리 열림 조건, 보상 합계
+public/velos/main.js     3인칭 조작, 카메라, 사격, HUD, 브리핑, 파티 창
+public/velos/stream.js   청크 스트리밍, LOD, 프러스텀 컬링, 메시 합치기
+public/velos/maps.js     미니맵, 큰 지도, 웨이포인트, GPS
+public/velos/missions.js 미션 진행, 마커, 적 AI(호스트), 협동 동기화
+public/velos/net.js      /velos/ws 연결, 브라우저 진행도
 supabase/migrations/     상점 DB 테이블, 권한, 함수
 supabase/functions/store 결제 생성과 결제 알림 처리 (Edge Function)
 public/auth.js           Supabase 세션 (로그인 페이지와 메뉴가 같이 씀)
@@ -175,6 +189,8 @@ test/smoke.js            스모크 테스트
 ## 프로토콜 (JSON over WebSocket `/ws`)
 
 클라이언트 → 서버: `join{name,lo,sa,eq,gear,map,token}`(lo 주무기, sa 보조무기, eq 장비, gear 외형 코드, map은 전장 id 또는 `any`, token은 로그인한 경우의 Supabase 토큰), `in{sp,x,y,z,yaw,pitch,cr}`(20Hz, cr은 0 서기, 1 무릎, 2 엎드리기), `f{yaw,pitch}`(발사), `r`(장전), `w{w}`(무기 교체), `g{yaw,pitch}`(장비 사용), `lo{lo,sa,eq}`(다음 리스폰부터 쓸 무기), `c{x}`(팀 채팅), 바이너리(음성 324바이트, 초당 25개), `po{s}`(핑 응답)
+벨로스 시티(`/velos/ws`): 클라이언트 → 서버 `hello{key,name,gear,token,done}`, `p`(위치 10Hz), `pc`/`pi{id}`/`pa`/`pn`/`pl`/`pk{id}`(파티 만들기·초대·수락·거절·나가기·내보내기), `mb`/`mr`/`mc`(브리핑 열기·준비·닫기), `ms`(시작), `es`/`mo`/`pd`(호스트: 적 상태·목표·피해), `eh`(파티원: 적 피격), `md`/`mx`(완료·실패), `sync`. 서버 → 클라이언트 `welcome`, `prog`, `who`/`bye`/`s`(주변 플레이어), `party`, `inv`, `mgo`, `mw`(보상), `mx`, `note`, `missions`(목록이 바뀜). 미션 목록은 `GET /velos/missions`
+
 서버 → 클라이언트: `welcome`, `tp`(위치 강제 이동), `s`(스냅샷), `ro`(명단), `sh`(다른 사람 사격), `hit`, `dmg`, `k`(킬), `rl`(장전 시작), `gt`(수류탄 던짐), `gs`(폭탄이 붙음), `gx`(폭발·연막·불), `fl`(섬광), `heal`(회복 시작), `end`/`start`, `pi`(핑)
 
 ## 실제 서비스 전에 해야 할 것 (우선순위 순서)

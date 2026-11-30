@@ -1,0 +1,24 @@
+{
+  "id": "velos_05_greyridge",
+  "chapter": 5,
+  "title": "Greyridge Signal",
+  "briefing": "The drive is locked to one place: Greyridge Radio Station, high in the mountains north of the city. Plug it in at the mast and the whole city hears what Halden Group did.\n\nTake the north road up the hill. The Warden and his men are waiting, and they will try to stop the upload.",
+  "start": { "x": 80, "z": -712, "radius": 3 },
+  "timeLimit": 1200,
+  "objectives": [
+    { "type": "goto", "text": "Climb the north road to the station gate", "target": { "x": 0, "z": -916 }, "radius": 10 },
+    { "type": "eliminate", "text": "Clear the station", "group": "station_guards" },
+    { "type": "defend", "text": "Hold the mast while the upload runs", "target": { "x": 8, "z": -954 }, "radius": 24, "seconds": 90 },
+    { "type": "eliminate", "text": "Stop the Warden", "group": "warden" }
+  ],
+  "enemies": [
+    { "group": "station_guards", "spawn": { "x": 0, "z": -945 }, "count": 4, "spread": 16, "weapon": "rifle", "trigger": 0 },
+    { "group": "ridge_wave", "spawn": { "x": 80, "z": -880 }, "count": 4, "spread": 6, "weapon": "rifle", "trigger": 2, "delay": 5, "behavior": "assault" },
+    { "group": "ridge_wave", "spawn": { "x": -80, "z": -880 }, "count": 4, "spread": 6, "weapon": "smg", "trigger": 2, "delay": 35, "behavior": "assault" },
+    { "group": "ridge_wave", "spawn": { "x": 0, "z": -1040 }, "count": 3, "spread": 6, "weapon": "sniper", "accuracy": 0.25, "trigger": 2, "delay": 60, "behavior": "assault" },
+    { "group": "warden", "name": "The Warden", "spawn": { "x": 0, "z": -880 }, "count": 1, "weapon": "lmg", "hp": 600, "accuracy": 0.4, "boss": true, "trigger": 3, "behavior": "assault" },
+    { "group": "warden", "spawn": { "x": 0, "z": -880 }, "count": 2, "spread": 5, "weapon": "rifle", "trigger": 3, "behavior": "assault" }
+  ],
+  "reward": { "money": 5000, "xp": 800 },
+  "next": null
+}

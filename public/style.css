@@ -94,6 +94,8 @@ button{min-height:44px;font:700 16px Rajdhani,sans-serif;border-radius:3px;borde
 .go{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:20px}
 #menu .go{position:sticky;bottom:-26px;background:var(--olive);padding:10px 0;margin-top:10px}
 #menu .go p{grid-column:1/-1;margin:0}
+#velosGo{grid-column:1/-1;display:block;text-align:center;padding:9px 12px;border-radius:8px;border:1px solid #e2b21c;color:#ffd21f;text-decoration:none;font-weight:700;letter-spacing:.5px}
+#velosGo:hover{background:rgba(226,178,28,.14)}
 button.primary{background:var(--red);border-color:var(--red);color:#fff}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ffd54a;outline-offset:2px}
 #status{min-height:1.4em;margin:12px 0 0;color:#ffb39f;font-size:15px}

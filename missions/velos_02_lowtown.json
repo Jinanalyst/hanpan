@@ -1,0 +1,19 @@
+{
+  "id": "velos_02_lowtown",
+  "chapter": 2,
+  "title": "Lowtown Ledger",
+  "briefing": "The case held a key and a note: your brother owed money to the Lowtown Crew, and they keep their books on a rooftop off Ash Lane.\n\nClear the alley, climb the outside stairs and take the ledger. Watch the other roofs: the Crew like to shoot from above.",
+  "start": { "x": -392, "z": 552, "radius": 3 },
+  "objectives": [
+    { "type": "goto", "text": "Find the Lowtown Crew in the alleys", "target": { "x": -470, "z": 300 }, "radius": 14 },
+    { "type": "eliminate", "text": "Clear out the Lowtown Crew", "group": "lowtown_crew" },
+    { "type": "acquire", "text": "Climb the stairs and take the ledger from the roof", "item": { "name": "Ledger", "x": -488.9, "z": 306.5, "roof": true } },
+    { "type": "eliminate", "text": "Take out the lookouts on the next roof", "group": "lookouts" }
+  ],
+  "enemies": [
+    { "group": "lowtown_crew", "spawn": { "x": -470, "z": 300 }, "count": 5, "spread": 14, "weapon": "smg", "hp": 80, "accuracy": 0.3, "trigger": 1, "behavior": "guard" },
+    { "group": "lookouts", "spawn": { "x": -475.2, "z": 270.3, "roof": true }, "count": 2, "spread": 3, "weapon": "rifle", "hp": 80, "accuracy": 0.35, "trigger": 2 }
+  ],
+  "reward": { "money": 750, "xp": 180 },
+  "next": "velos_03_ironworks"
+}

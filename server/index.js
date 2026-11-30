@@ -11,6 +11,7 @@ import { isMap, isReady, canPlay, randomMap, addCity, getMap, MAP_LIST, DEFAULT_
 import { REAL } from '../public/shared/realcities.js';
 import { ALL_FREE } from '../public/shared/weapons.js';
 import { ownedBy } from './owned.js';
+import { attachVelos } from './velos.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 // Some hosts (Hostinger, LiteSpeed, Passenger) pass a socket path instead of a number, so keep it as-is.
@@ -26,6 +27,9 @@ const MIME = {
 for (const { id } of REAL) {
   try { addCity(JSON.parse(fs.readFileSync(path.join(ROOT, 'maps', id + '.json'), 'utf8'))).nav; } catch (e) { console.error('[hanpan] land ' + id + ' is not available:', e.message); }
 }
+
+// Velos City (the open world): missions from missions/*.json, parties, story progress. See server/velos.js.
+const velos = attachVelos({ root: path.join(ROOT, '..') });
 
 const rooms = [];
 let roomSeq = 1;
@@ -81,9 +85,10 @@ const server = http.createServer((req, res) => {
   const url = decodeURIComponent((req.url || '/').split('?')[0]);
   if (url === '/healthz') { res.writeHead(200); res.end('ok'); return; }
   if (url === '/fight' || url.startsWith('/fight/')) { fightApi(req, res, url).catch(() => { if (!res.headersSent) json(res, 400, { error: 'bad' }); }); return; }
+  if (url.startsWith('/velos/') && velos.http(req, res, url)) return;
   if (url === '/status') {
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ rooms: rooms.map(r => ({ id: r.id, map: r.map.id, humans: r.humanCount(), bots: r.botCount(), phase: r.phase, score: r.score })) }));
+    res.end(JSON.stringify({ rooms: rooms.map(r => ({ id: r.id, map: r.map.id, humans: r.humanCount(), bots: r.botCount(), phase: r.phase, score: r.score })), velos: velos.status() }));
     return;
   }
   const file = path.normalize(path.join(ROOT, url === '/' ? 'index.html' : url));
@@ -103,7 +108,14 @@ const server = http.createServer((req, res) => {
   });
 });
 
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 8192 });
+// Two socket paths on one port: /ws for matches, /velos/ws for the open world.
+const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
+server.on('upgrade', (req, socket, head) => {
+  const p = (req.url || '').split('?')[0];
+  const to = p === '/ws' ? wss : p === '/velos/ws' ? velos.wss : null;
+  if (!to) { socket.destroy(); return; }
+  to.handleUpgrade(req, socket, head, ws => to.emit('connection', ws, req));
+});
 
 // Each room plays one land. 'any' joins the busiest open room on a land this player may use.
 function pickRoom(want, owned) {

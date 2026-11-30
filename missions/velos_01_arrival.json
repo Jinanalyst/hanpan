@@ -1,0 +1,18 @@
+{
+  "id": "velos_01_arrival",
+  "chapter": 1,
+  "title": "Arrival at Saltmouth",
+  "briefing": "You came into Velos on a night ferry with nothing but a name: Marlow, an old friend of your brother's who runs boats out of Saltmouth Harbor. He left a case for you at the lighthouse pier.\n\nPick it up and get to the Lowtown safehouse. The dock crews work for whoever pays them, so keep your eyes open.",
+  "start": { "x": -60, "z": 874, "radius": 3 },
+  "objectives": [
+    { "type": "goto", "text": "Walk out onto the lighthouse pier", "target": { "x": -19, "z": 890 }, "radius": 6 },
+    { "type": "acquire", "text": "Pick up Marlow's case", "item": { "name": "Waterproof case", "x": -19, "z": 912 } },
+    { "type": "eliminate", "text": "Deal with the dock crew", "group": "dock_crew" },
+    { "type": "goto", "text": "Reach the Lowtown safehouse", "target": { "x": -400, "z": 560 }, "radius": 8 }
+  ],
+  "enemies": [
+    { "group": "dock_crew", "spawn": { "x": -30, "z": 866 }, "count": 3, "spread": 6, "weapon": "pistol", "hp": 70, "accuracy": 0.25, "trigger": 2, "behavior": "assault" }
+  ],
+  "reward": { "money": 400, "xp": 100 },
+  "next": "velos_02_lowtown"
+}

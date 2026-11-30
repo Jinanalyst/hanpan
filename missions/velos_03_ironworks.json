@@ -1,0 +1,20 @@
+{
+  "id": "velos_03_ironworks",
+  "chapter": 3,
+  "title": "Foundry Nine",
+  "briefing": "The ledger points to a shipping clerk at the Ironworks who moves crates for the Crew's bosses. He will hand over the manifest, but the Crew already know you are coming.\n\nHold the loading road outside Foundry Nine until the clerk's truck gets away, then take the manifest from the foundry roof.",
+  "start": { "x": 720, "z": 248, "radius": 3 },
+  "objectives": [
+    { "type": "goto", "text": "Meet the clerk on the loading road", "target": { "x": 800, "z": 400 }, "radius": 8 },
+    { "type": "defend", "text": "Hold the loading road", "target": { "x": 800, "z": 400 }, "radius": 20, "seconds": 60, "grace": 12 },
+    { "type": "eliminate", "text": "Finish off the raiders" },
+    { "type": "acquire", "text": "Take the manifest from the foundry roof", "item": { "name": "Shipping manifest", "x": 769.6, "z": 292, "roof": true } }
+  ],
+  "enemies": [
+    { "group": "raiders", "spawn": { "x": 880, "z": 400 }, "count": 3, "spread": 5, "weapon": "rifle", "trigger": 1, "delay": 3, "behavior": "assault" },
+    { "group": "raiders", "spawn": { "x": 720, "z": 400 }, "count": 3, "spread": 5, "weapon": "smg", "trigger": 1, "delay": 22, "behavior": "assault" },
+    { "group": "raiders", "spawn": { "x": 800, "z": 480 }, "count": 4, "spread": 6, "weapon": "rifle", "trigger": 1, "delay": 42, "behavior": "assault" }
+  ],
+  "reward": { "money": 1200, "xp": 260 },
+  "next": "velos_04_glass_tower"
+}
