@@ -991,4 +991,32 @@ function wallDist(x, z, a, b) { const dx = b[0] - a[0], dz = b[1] - a[1], k = Ma
   }
 }
 
+// 11) Bomb Hunt: match plan, bot paths, a simulated bot match, and a person taking a bot's place
+{
+  const B = await import('../public/shared/bombhunt.js');
+  const N = await import('../server/bombhunt/nav.js');
+  const { Match } = await import('../server/bombhunt/room.js');
+  const { advance } = await import('../server/bombhunt/clock.js');
+  const plan = B.planMatch(4242, s => N.reachable(s));
+  assert.equal(new Set(plan.frags.map(f => f.id)).size, B.BH.frags, 'five different fragment spots');
+  assert.ok(Object.values(B.BASES).every(b => Math.hypot(b.x - plan.bomb.x, b.z - plan.bomb.z) > 300), 'the bomb is far from both bases');
+  for (const f of plan.frags) assert.ok(N.plan({ x: B.BASES.red.x, y: 0, z: B.BASES.red.z }, f), `a bot can walk to the ${f.kind} in ${f.sec}`);
+  const got = [];
+  const m = new Match({ id: 't', solo: true, diff: 'normal', time: 180, log: () => {} });
+  const h = m.addHuman({ name: 'Tester' }, x => got.push(x));
+  for (let i = 0; i < 30 * 120; i++) { advance(1 / 30); m.update(1 / 30); }
+  assert.equal(m.phase, 'play');
+  assert.equal(m.players.size, 8, 'bots fill both teams');
+  assert.ok(m.bots().some(b => Math.hypot(b.x - B.BASES[b.team].x, b.z - B.BASES[b.team].z) > 100), 'bots leave their bases');
+  assert.ok(got.some(x => x.t === 's') && got.some(x => x.t === 'start'), 'the person gets the start and snapshots');
+  const h2 = m.addHuman({ name: 'Late' }, () => {});
+  assert.equal(m.players.size, 8, 'a late person takes a bot\'s place');
+  m.removeHuman(h2);
+  assert.equal(m.players.size, 8, 'a bot takes the place back');
+  for (let i = 0; i < 30 * 70; i++) { advance(1 / 30); m.update(1 / 30); }
+  assert.ok(got.some(x => x.t === 'end'), 'the bomb goes off when time runs out');
+  assert.ok(m.players.has(h));
+  console.log(`ok  bomb hunt: plan, bot paths, simulated match, hand-over, result (${got.find(x => x.t === 'end').win})`);
+}
+
 console.log('all smoke tests passed');
