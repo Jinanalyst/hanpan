@@ -12,6 +12,7 @@ import { REAL } from '../public/shared/realcities.js';
 import { ALL_FREE } from '../public/shared/weapons.js';
 import { ownedBy } from './owned.js';
 import { attachVelos } from './velos.js';
+import { attachBombHunt } from './bombhunt/index.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 // Some hosts (Hostinger, LiteSpeed, Passenger) pass a socket path instead of a number, so keep it as-is.
@@ -30,6 +31,8 @@ for (const { id } of REAL) {
 
 // Velos City (the open world): missions from missions/*.json, parties, story progress. See server/velos.js.
 const velos = attachVelos({ root: path.join(ROOT, '..') });
+// Bomb Hunt (4 v 4 in Velos City): matchmaking and rooms. See server/bombhunt/ and docs/bomb-hunt.md.
+const bomb = attachBombHunt();
 
 const rooms = [];
 let roomSeq = 1;
@@ -88,7 +91,7 @@ const server = http.createServer((req, res) => {
   if (url.startsWith('/velos/') && velos.http(req, res, url)) return;
   if (url === '/status') {
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ rooms: rooms.map(r => ({ id: r.id, map: r.map.id, humans: r.humanCount(), bots: r.botCount(), phase: r.phase, score: r.score })), velos: velos.status() }));
+    res.end(JSON.stringify({ rooms: rooms.map(r => ({ id: r.id, map: r.map.id, humans: r.humanCount(), bots: r.botCount(), phase: r.phase, score: r.score })), velos: velos.status(), bomb: bomb.status() }));
     return;
   }
   const file = path.normalize(path.join(ROOT, url === '/' ? 'index.html' : url));
@@ -108,11 +111,11 @@ const server = http.createServer((req, res) => {
   });
 });
 
-// Two socket paths on one port: /ws for matches, /velos/ws for the open world.
+// Socket paths on one port: /ws for matches, /velos/ws for the open world, /bh/ws for bomb hunt.
 const wss = new WebSocketServer({ noServer: true, maxPayload: 8192 });
 server.on('upgrade', (req, socket, head) => {
   const p = (req.url || '').split('?')[0];
-  const to = p === '/ws' ? wss : p === '/velos/ws' ? velos.wss : null;
+  const to = p === '/ws' ? wss : p === '/velos/ws' ? velos.wss : p === '/bh/ws' ? bomb.wss : null;
   if (!to) { socket.destroy(); return; }
   to.handleUpgrade(req, socket, head, ws => to.emit('connection', ws, req));
 });

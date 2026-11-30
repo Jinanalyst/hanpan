@@ -133,7 +133,7 @@ export function step(p, ix, iz, speed, dt, boxes) {
   p.vy -= PHYS.g * dt;
   let ny = p.y + p.vy * dt;
   p.ground = false;
-  if (ny <= 0) { ny = 0; p.vy = 0; p.ground = true; }
+  if (ny <= 0 && p.y > -1) { ny = 0; p.vy = 0; p.ground = true; }   // below that you are in a tunnel (Velos City), on its own floor
   const b = hits(p.x, ny, p.z, h, boxes);
   if (b) {
     if (p.vy <= 0) { ny = b.max[1]; p.ground = true; } else ny = b.min[1] - h;
@@ -182,7 +182,7 @@ export function rayMap(o, d, boxes, maxT = 500, n) {
       if (enter === Infinity) break;
     }
   }
-  if (d[1] < 0) {
+  if (d[1] < 0 && o[1] >= 0) {
     const g = -o[1] / d[1];
     if (g < t) { t = g; if (n) { n[0] = 0; n[1] = 1; n[2] = 0; } }
   }

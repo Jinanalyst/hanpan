@@ -114,8 +114,11 @@ export function pierOf(cx) {
 //   parts   render boxes { b: [x0,y0,z0,x1,y1,z1], c: colour, lod: coarsest level that shows it (0 near only, 2 always), w: window cell or 0 }
 //   boxes   collision boxes { min, max } (physics.js)
 //   buildings footprints for the maps { x0, z0, x1, z1, h, c }
-//   doors   { x, y, z, to: {x,y,z}, label }: E takes you to the roof and back
-const CACHE = new Map(), CACHE_MAX = 90;
+//   doors   { x, y, z, to: {x,y,z}, label }: E takes you to the roof (or down to a tunnel) and back
+//   rooms   enterable ground floors { x0, z0, x1, z1, h, door: { x, z, nx, nz } }
+//   spots   things that can be searched (bomb hunt): { x, y, z, kind, via?: the street door that leads there }
+//   tunnel  the passage under the chunk { z, y, x0, x1 } or null
+const CACHE = new Map(), CACHE_MAX = 240;   // the whole city fits: a bomb hunt server walks most of it
 export function chunkData(cx, cz) {
   if (cx < 0 || cz < 0 || cx >= WORLD.n || cz >= WORLD.n) return null;
   const k = chunkKey(cx, cz);
@@ -143,10 +146,11 @@ const ROAD = 0x3b3d40, WALK = 0xa9a69e, LINE = 0xe8e2c8, STEP = 0x8f8d88, DIRT =
 function buildChunk(cx, cz) {
   const district = districtOf(cx, cz), x0 = -H + cx * C, z0 = -H + cz * C, ox = x0 + C / 2, oz = z0 + C / 2;
   const R = rng(Math.floor(hash(cx, cz, 1) * 4294967296));
-  const c = { cx, cz, x0, z0, x1: x0 + C, z1: z0 + C, ox, oz, district, parts: [], boxes: [], buildings: [], cyl: [], trees: [], doors: [], paint: [], top: 0 };
+  const c = { cx, cz, x0, z0, x1: x0 + C, z1: z0 + C, ox, oz, district, parts: [], boxes: [], buildings: [], cyl: [], trees: [], doors: [], paint: [], rooms: [], spots: [], tunnel: null, top: 0 };
   const G = maker(c, R);
   if (district !== 'sea') roads(c, G);
   ({ downtown, slums, industrial, harbor, mountains, sea })[district](c, G, R);
+  if (['downtown', 'slums', 'industrial', 'harbor'].includes(district) && hash(cx, cz, 61) < 0.45) tunnel(c, G);
   edges(c, G);
   for (const b of c.boxes) if (b.max[1] < 300) c.top = Math.max(c.top, b.max[1]);
   return c;
@@ -156,7 +160,7 @@ function buildChunk(cx, cz) {
 function maker(c, R) {
   const { ox, oz } = c;
   const G = {
-    R,
+    R, c,
     solid(x0, y0, z0, x1, y1, z1) { c.boxes.push({ min: [ox + Math.min(x0, x1), Math.min(y0, y1), oz + Math.min(z0, z1)], max: [ox + Math.max(x0, x1), Math.max(y0, y1), oz + Math.max(z0, z1)] }); },
     part(x0, y0, z0, x1, y1, z1, col, lod = 2, w = 0) { c.parts.push({ b: [ox + Math.min(x0, x1), Math.min(y0, y1), oz + Math.min(z0, z1), ox + Math.max(x0, x1), Math.max(y0, y1), oz + Math.max(z0, z1)], c: col, lod, w }); },
     blk(x0, y0, z0, x1, y1, z1, col, lod = 2, w = 0) { G.part(x0, y0, z0, x1, y1, z1, col, lod, w); G.solid(x0, y0, z0, x1, y1, z1); },
@@ -170,7 +174,9 @@ function maker(c, R) {
       c.trees.push({ x: ox + x, y, z: oz + z, s, k: kind });
       G.solid(x - 0.25 * s, y - 1, z - 0.25 * s, x + 0.25 * s, y + 3 * s, z + 0.25 * s);
     },
-    door(x, y, z, tx, ty, tz, label) { c.doors.push({ x: ox + x, y, z: oz + z, to: { x: ox + tx, y: ty, z: oz + tz }, label }); },
+    door(x, y, z, tx, ty, tz, label) { const d = { x: ox + x, y, z: oz + z, to: { x: ox + tx, y: ty, z: oz + tz }, label }; c.doors.push(d); return d; },
+    // something to search in bomb hunt (local coordinates); via: the street door you go through to get there
+    spot(x, y, z, kind, via) { c.spots.push({ x: ox + x, y, z: oz + z, kind, ...(via ? { via } : {}) }); },
     pick: a => a[Math.floor(R() * a.length)],
     range: (a, b) => a + R() * (b - a),
     building: (...a) => building(c, G, ...a),
@@ -180,6 +186,7 @@ function maker(c, R) {
       const [cw, cl] = along ? [0.78, 1.15] : [1.15, 0.78];
       G.part(x - cw, 1.05, z - cl, x + cw, 1.6, z + cl, 0x30353b, 0);
       G.solid(x - hw, 0, z - hl, x + hw, 1.6, z + hl);
+      if (hash(Math.round((ox + x) * 4), Math.round((oz + z) * 4), 31) < 0.45) G.spot(along ? x : x + hw + 0.2, 0.9, along ? z + hl + 0.2 : z, 'trunk');
     },
     lamp(x, z) {
       G.blk(x - 0.12, 0, z - 0.12, x + 0.12, 6.5, z + 0.12, 0x4a4d52, 0);
@@ -194,7 +201,11 @@ function maker(c, R) {
 // door at street level that leads to a hatch on the roof (lift). o.face: which side the door is on ('n','s','e','w').
 function building(c, G, x0, z0, x1, z1, h, col, o = {}) {
   const w = o.win ?? WIN.office;
-  G.blk(x0, 0, z0, x1, h, z1, col, 2, w);
+  // o.hollow: the chance that the ground floor is a room you can walk into. Decided by position, not by R,
+  // so every other building in the city stays exactly where it was.
+  const hk = hash(Math.round((c.ox + x0) * 4), Math.round((c.oz + z0) * 4), 77);
+  if (o.hollow && x1 - x0 >= 6 && z1 - z0 >= 6 && h >= 2.9 && hk < o.hollow) room(c, G, x0, z0, x1, z1, h, col, w, o, hk);
+  else G.blk(x0, 0, z0, x1, h, z1, col, 2, w);
   const roof = darker(col, 0.72);
   G.part(x0 + 0.25, h, z0 + 0.25, x1 - 0.25, h + 0.06, z1 - 0.25, roof, 1);
   const rec = { x0: c.ox + x0, z0: c.oz + z0, x1: c.ox + x1, z1: c.oz + z1, h, c: col };
@@ -225,8 +236,45 @@ function lift(G, dx, dz, nx, nz, mx, mz, h, col) {
   face(dx, dz, 0, 2.5, 0.85, 0x1d2227); face(dx, dz, 2.5, 2.8, 1.05, 0xe0b030, 0.2);
   G.blk(mx - 0.8, h, mz - 0.8, mx + 0.8, h + 2.3, mz + 0.8, darker(col, 0.6), 1);
   face(mx + nx * 0.8, mz + nz * 0.8, h, h + 2.1, 0.55, 0xe0b030, 0.06);
-  G.door(dx + nx * 1.1, 0, dz + nz * 1.1, mx + nx * 2, h, mz + nz * 2, 'Take the lift to the roof');
+  const up = G.door(dx + nx * 1.1, 0, dz + nz * 1.1, mx + nx * 2, h, mz + nz * 2, 'Take the lift to the roof');
   G.door(mx + nx * 1.7, h, mz + nz * 1.7, dx + nx * 1.7, 0, dz + nz * 1.7, 'Take the lift down');
+  // a stash box beside the hatch, off to the side of where the lift lets you out
+  const sx = mx + nz * 2.6, sz = mz + nx * 2.6;
+  if (hash(Math.round(up.x * 4), Math.round(up.z * 4), 33) < 0.55) { G.blk(sx - 0.45, h, sz - 0.35, sx + 0.45, h + 0.6, sz + 0.35, 0x5d6b4a, 1); G.spot(sx, h + 0.3, sz, 'roof', up); }
+}
+
+// A ground floor you can walk into: thin walls with a doorway, a ceiling, and the rest of the building solid above
+// (warehouses and halls are one tall room). Crates, sometimes a safe, stand by the back wall: spots for bomb hunt.
+function room(c, G, x0, z0, x1, z1, h, col, w, o, hk) {
+  const T = 0.3, fh = h <= 3.4 ? h - 0.35 : h >= 8 && o.win === WIN.none ? h - 0.5 : 3.0, dh = Math.min(2.4, fh - 0.2);
+  const LR = rng(Math.floor(hk * 4294967296) ^ 0x51ed);
+  // the doorway is never on the lift's face, nor on the south face where outside stairs start
+  const faces = ['n', 'e', 'w', 's'].filter(f => f !== (o.face || 's') && !(o.stairs && f === 's'));
+  const f = faces[Math.floor(LR() * faces.length)];
+  const along = f === 'n' || f === 's', a0 = along ? x0 : z0, a1 = along ? x1 : z1, DW = 2.2;
+  const mid = (a0 + a1) / 2 + (LR() - 0.5) * Math.max(0, a1 - a0 - DW - 3);
+  const d0 = mid - DW / 2, d1 = mid + DW / 2;
+  for (const s of ['n', 's', 'e', 'w']) {
+    const isX = s === 'n' || s === 's', fix = s === 'n' ? z0 : s === 's' ? z1 - T : s === 'w' ? x0 : x1 - T;
+    const lo = isX ? x0 : z0 + T, hi = isX ? x1 : z1 - T;
+    const put = (p, q, y0, y1) => { if (q - p > 0.01) isX ? G.blk(p, y0, fix, q, y1, fix + T, col, 2, w) : G.blk(fix, y0, p, fix + T, y1, q, col, 2, w); };
+    if (s !== f) { put(lo, hi, 0, fh); continue; }
+    put(lo, d0, 0, fh); put(d1, hi, 0, fh); put(d0, d1, dh, fh);
+  }
+  G.blk(x0, fh, z0, x1, h, z1, fh < h - 0.6 ? col : darker(col, 0.8), 2, fh < h - 0.6 ? w : 0);
+  G.part(x0 + T, 0.01, z0 + T, x1 - T, 0.03, z1 - T, 0x6d655a, 0);   // floor
+  const [nx, nz] = f === 'n' ? [0, -1] : f === 's' ? [0, 1] : f === 'e' ? [1, 0] : [-1, 0];
+  const dx = along ? mid : f === 'e' ? x1 : x0, dz = along ? (f === 'n' ? z0 : z1) : mid;
+  c.rooms.push({ x0: c.ox + x0, z0: c.oz + z0, x1: c.ox + x1, z1: c.oz + z1, h: fh, door: { x: c.ox + dx, z: c.oz + dz, nx, nz } });
+  // crates against the wall across from the door, a safe now and then
+  const n = 1 + (LR() < 0.3 ? 1 : 0), cxm = (x0 + x1) / 2, czm = (z0 + z1) / 2, hw = (x1 - x0) / 2 - T - 0.8, hd = (z1 - z0) / 2 - T - 0.8;
+  for (let i = 0; i < n; i++) {
+    const side = (LR() - 0.5) * 1.6;
+    const px = nx ? cxm - nx * hw : cxm + side * hw, pz = nz ? czm - nz * hd : czm + side * hd;
+    const safe = i === 0 && LR() < 0.3, s = safe ? 0.4 : 0.6;
+    G.blk(px - s, 0, pz - s, px + s, safe ? 1.0 : 1.1, pz + s, safe ? 0x3a3f44 : 0x8a6a3a, 0);
+    G.spot(px + nx * (s + 0.4), 0.6, pz + nz * (s + 0.4), safe ? 'safe' : 'crate');
+  }
 }
 const darker = (c, k) => ((((c >> 16) & 255) * k) << 16) | ((((c >> 8) & 255) * k) << 8) | ((c & 255) * k);
 
@@ -298,6 +346,35 @@ function roads(c, G) {
   }
 }
 
+// A passage 7 m under the chunk from the west pavement to the east one. A kiosk on each pavement has a door (E)
+// down, and lockers along the walls can be searched. Drawn only up close (level 0): from above it is out of sight.
+export const TUNNEL = { y: -7, top: -3.6, half: 2 };
+function tunnel(c, G) {
+  const zt = hash(c.cx, c.cz, 62) < 0.5 ? 16 : -16, { y: Y0, top: Y1, half: HW } = TUNNEL, E = 69, T = 0.3, WALL = 0x55585c;
+  c.tunnel = { z: c.oz + zt, y: Y0, x0: c.ox - E + T, x1: c.ox + E - T };
+  G.blk(-E, Y0 - 0.4, zt - HW - T, E, Y0, zt + HW + T, 0x46484b, 0);
+  G.blk(-E, Y1, zt - HW - T, E, Y1 + 0.4, zt + HW + T, 0x3c3e41, 0);
+  G.blk(-E, Y0, zt - HW - T, E, Y1, zt - HW, WALL, 0); G.blk(-E, Y0, zt + HW, E, Y1, zt + HW + T, WALL, 0);
+  G.blk(-E, Y0, zt - HW, -E + T, Y1, zt + HW, WALL, 0); G.blk(E - T, Y0, zt - HW, E, Y1, zt + HW, WALL, 0);
+  G.part(-E + T, Y0, zt - 0.35, E - T, Y0 + 0.02, zt + 0.35, 0x2f4f5a, 0);   // a wet channel down the middle
+  for (let x = -60; x <= 60; x += 12) G.part(x - 0.7, Y1 - 0.06, zt - 0.14, x + 0.7, Y1, zt + 0.14, 0xfff0b8, 0);
+  const LR = rng(Math.floor(hash(c.cx, c.cz, 63) * 4294967296));
+  const ups = [];
+  for (const s of [-1, 1]) {   // a kiosk on the pavement, and the way up at each end
+    const kx = s * 71.6;
+    G.blk(kx - 0.8, 0, zt - 0.9, kx + 0.8, 2.6, zt + 0.9, 0x2e5d4a, 1);
+    G.part(kx - 0.85, 2.6, zt - 0.95, kx + 0.85, 2.9, zt + 0.95, 0xe0b030, 1);
+    G.part(s > 0 ? kx + 0.8 : kx - 0.86, 0.2, zt - 0.55, s > 0 ? kx + 0.86 : kx - 0.8, 2.2, zt + 0.55, 0x1d2227, 1);   // the door, on the road side
+    ups.push(G.door(s * 73.4, 0, zt, s * (E - 2), Y0, zt, 'Go down to the tunnel'));
+    G.door(s * (E - 1.4), Y0, zt, s * 74.2, 0, zt, 'Go up to the street');
+  }
+  for (let i = 0, n = 2 + Math.floor(LR() * 2); i < n; i++) {
+    const x = -50 + (i + 0.2 + LR() * 0.6) * (100 / n), s = LR() < 0.5 ? -1 : 1;
+    G.blk(x - 0.5, Y0, s > 0 ? zt + HW - 0.6 : zt - HW, x + 0.5, Y0 + 1.9, s > 0 ? zt + HW : zt - HW + 0.6, 0x5a6a5a, 0);
+    G.spot(x, Y0 + 1, zt + s * (HW - 1.0), 'locker', ups[x < 0 ? 0 : 1]);
+  }
+}
+
 // Invisible walls at the edge of the world.
 function edges(c, G) {
   if (c.cx === 0) G.solid(-81, -10, -80, -80, 600, 80);
@@ -342,7 +419,7 @@ function downtown(c, G) {
         const n = face === 's' ? 1 : -1;
         lift(G, (lx0 + lx1) / 2, face === 's' ? lz1 - ins : lz0 + ins, 0, n, (lx0 + lx1) / 2, (lz0 + lz1) / 2, h, tc);
         c.buildings[c.buildings.length - 1].up = 'lift';
-      } else G.building(lx0 + ins, lz0 + ins, lx1 - ins, lz1 - ins, h, G.pick(glass && !low ? PAL.glass : PAL.downtown), { win: glass && !low ? WIN.glass : WIN.office, stairs: low, face });
+      } else G.building(lx0 + ins, lz0 + ins, lx1 - ins, lz1 - ins, h, G.pick(glass && !low ? PAL.glass : PAL.downtown), { win: glass && !low ? WIN.glass : WIN.office, stairs: low, face, hollow: low ? 0.35 : 0 });
     }
   }
 }
@@ -375,13 +452,16 @@ function slums(c, G) {
   const lot = (x0, z0, x1, z1) => {
     const W = x1 - x0, D = z1 - z0;
     if (W < 6 || D < 6 || G.R() < 0.1) {   // a yard: junk, a shed, maybe a tree
-      if (W > 3 && D > 3) G.blk(x0 + 0.5, 0, z0 + 0.5, x0 + Math.min(W - 0.5, 2.4), 2.2, z0 + Math.min(D - 0.5, 2), 0x6f6a60, 1);
+      if (W > 3 && D > 3) {
+        G.blk(x0 + 0.5, 0, z0 + 0.5, x0 + Math.min(W - 0.5, 2.4), 2.2, z0 + Math.min(D - 0.5, 2), 0x6f6a60, 1);
+        if (hash(Math.round((c.ox + x0) * 4), Math.round((c.oz + z0) * 4), 37) < 0.35) G.spot(x0 + 0.5 + (Math.min(W - 0.5, 2.4) - 0.5) / 2, 1, z0 + Math.min(D - 0.5, 2) + 0.5, 'shed');
+      }
       if (W > 6 && D > 6) G.tree((x0 + x1) / 2 + 1, (z0 + z1) / 2 + 1, 0.8);
       return;
     }
     const floors = 1 + Math.floor(G.R() * G.R() * 4), h = floors * 3, st = floors >= 2 && G.R() < 0.4 && W > 9 && D > 9;
     const ins = st ? 1.6 : 0.3, hx0 = x0 + ins, hz0 = z0 + ins, hx1 = x1 - ins, hz1 = z1 - ins;
-    G.building(hx0, hz0, hx1, hz1, h, G.pick(PAL.slums), { win: WIN.house, stairs: st });
+    G.building(hx0, hz0, hx1, hz1, h, G.pick(PAL.slums), { win: WIN.house, stairs: st, hollow: 0.45 });
     houses.push({ x0: hx0, z0: hz0, x1: hx1, z1: hz1, h });
     if (G.R() < 0.5) G.cyl(G.range(hx0 + 1, hx1 - 1), G.range(hz0 + 1, hz1 - 1), 0.7, h, h + 1.3, 0x3a5f8a, 0);
     if (G.R() < 0.4) G.part(hx0 + 1, h, hz0 + 1, hx0 + 1.1, h + 3, hz0 + 1.1, 0x333333, 0);   // antenna
@@ -423,7 +503,7 @@ function works(G, x0, z0, x1, z1, gate) {
   const hall = alongX ? [x0 + 3, z0 + 3, x0 + W * k, z1 - 3] : [x0 + 3, z0 + 3, x1 - 3, z0 + D * k];
   const yard = alongX ? [x0 + W * k + 3, z0 + 3, x1 - 3, z1 - 3] : [x0 + 3, z0 + D * k + 3, x1 - 3, z1 - 3];
   const h = Math.round(G.range(9, 16));
-  G.building(hall[0] + 1.6, hall[1] + 1.6, hall[2] - 1.6, hall[3] - 1.6, h, G.pick(PAL.industrial), { win: WIN.none, stairs: true });
+  G.building(hall[0] + 1.6, hall[1] + 1.6, hall[2] - 1.6, hall[3] - 1.6, h, G.pick(PAL.industrial), { win: WIN.none, stairs: true, hollow: 0.6 });
   if (G.R() < 0.7) { const cx = hall[2] - 4, cz = hall[1] + 4; G.blk(cx - 1.3, h, cz - 1.3, cx + 1.3, h + G.range(16, 34), cz + 1.3, 0x7a6a62, 2); }
   const [yx0, yz0, yx1, yz1] = yard;
   if (yx1 - yx0 < 8 || yz1 - yz0 < 8) return;
@@ -451,6 +531,7 @@ function containers(G, x0, z0, x1, z1, maxH) {
     const n = 1 + Math.floor(G.R() * maxH), len = z1 - z0 >= 12.2 && G.R() < 0.4 ? 12.2 : 6.1;
     for (let i = 0; i < n; i++) G.part(x, i * 2.6, z0, x + 2.44, i * 2.6 + 2.55, z0 + len, G.pick(PAL.box), 2);
     G.solid(x, 0, z0, x + 2.44, n * 2.6, z0 + len);
+    if (hash(Math.round((G.c.ox + x) * 4), Math.round((G.c.oz + z0) * 4), 35) < 0.025) G.spot(x + 1.22, 1.2, z0 - 0.4, 'container');
   }
 }
 
@@ -459,7 +540,7 @@ function harbor(c, G) {
   const kind = c.cz === 10 ? 0 : hash(c.cx, c.cz, 9);
   if (kind < 0.4) {   // warehouses
     for (const [z0, z1] of split(G, -68, 66, 20, 34, 8)) {
-      for (const [x0, x1] of split(G, -68, 68, 30, 60, 8)) G.building(x0 + 1.6, z0 + 1.6, x1 - 1.6, z1 - 1.6, Math.round(G.range(8, 14)), G.pick(PAL.harbor), { win: WIN.none, stairs: true });
+      for (const [x0, x1] of split(G, -68, 68, 30, 60, 8)) G.building(x0 + 1.6, z0 + 1.6, x1 - 1.6, z1 - 1.6, Math.round(G.range(8, 14)), G.pick(PAL.harbor), { win: WIN.none, stairs: true, hollow: 0.6 });
       if (z1 < 60) for (let x = -60; x < 60; x += 14) if (G.R() < 0.3) G.car(x, z1 + 4, false);
     }
   } else {   // container yard under gantry cranes
@@ -499,6 +580,17 @@ function mountains(c, G, R) {
       c.buildings.push({ x0: ox + x - 4, z0: oz + z - 3, x1: ox + x + 4, z1: oz + z + 3, h: hi + 3.4, c: 0x7a5638 });
       break;
     }
+  }
+  // supply crates beside the mountain roads (their own random numbers, so the hills above stay as they were)
+  const LR = rng(Math.floor(hash(c.cx, c.cz, 65) * 4294967296));
+  for (let i = 0, got = 0; i < 40 && got < 3; i++) {
+    const x = -70 + LR() * 140, z = -70 + LR() * 140, wx = ox + x, wz = oz + z, y = heightAt(wx, wz);
+    if (roadAt(wx, wz) || !roadAt(wx + 6, wz) && !roadAt(wx - 6, wz) && !roadAt(wx, wz + 6) && !roadAt(wx, wz - 6)) continue;
+    if (Math.abs(heightAt(wx + 1.5, wz) - heightAt(wx - 1.5, wz)) + Math.abs(heightAt(wx, wz + 1.5) - heightAt(wx, wz - 1.5)) > 1.6 || wz > WORLD.shore - 10) continue;
+    if (c.boxes.some(b => wx > b.min[0] - 1.5 && wx < b.max[0] + 1.5 && wz > b.min[2] - 1.5 && wz < b.max[2] + 1.5)) continue;
+    G.blk(x - 0.6, y - 0.3, z - 0.45, x + 0.6, y + 0.85, z + 0.45, 0x6a5232, 0);
+    G.spot(x, y + 0.5, z + 1.0, 'crate');
+    got++;
   }
   if (c.cx === chunkOf(ST.x) && c.cz === chunkOf(ST.z)) station(c, G);
 }
@@ -614,7 +706,7 @@ export function moveBody(p, ix, iz, speed, dt) {
   const ox = p.x, oz = p.z, oy = p.y, was = p.ground;
   step(p, ix, iz, speed, dt, collisionAt(p.x, p.z));
   const g = heightAt(p.x, p.z);
-  if (p.y < g) {
+  if (p.y < g && p.y > g - 2.5) {   // far below the ground is a tunnel, whose floor holds you up
     const climb = g - Math.max(oy, heightAt(ox, oz)), run = Math.hypot(p.x - ox, p.z - oz);
     if (climb > 0.05 && climb > run * 1.25 + 0.02) { p.x = ox; p.z = oz; p.vx *= 0.3; p.vz *= 0.3; p.y = Math.max(p.y, heightAt(ox, oz)); }
     else p.y = g;

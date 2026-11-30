@@ -99,7 +99,8 @@ export function createMaps({ mini, full, fullWrap, coords }) {
   }
 
   // marks: [{ x, z, kind: 'mission'|'objective'|'party'|'enemy'|'item', label }]
-  function drawMini(me, yaw, marks) {
+  // extra(ctx, place, metresToPx): optional, draws more on top of the city (bomb hunt uses it)
+  function drawMini(me, yaw, marks, extra) {
     const c = mini.getContext('2d'), W = mini.width, R = W / 2, scale = W / 320;   // 320 m across
     c.save();
     c.clearRect(0, 0, W, W);
@@ -112,6 +113,7 @@ export function createMaps({ mini, full, fullWrap, coords }) {
       const dx = (x - me.x) * scale, dz = (z - me.z) * scale, cs = Math.cos(yaw), sn = Math.sin(yaw);
       return [R + dx * cs - dz * sn, R + dx * sn + dz * cs];
     };
+    if (extra) { c.save(); extra(c, place, scale); c.restore(); }
     if (gps && gps.length > 1) {
       c.strokeStyle = 'rgba(200,90,230,0.9)'; c.lineWidth = 3; c.beginPath();
       gps.forEach((p, i) => { const [x, y] = place(p.x, p.z); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
@@ -134,7 +136,7 @@ export function createMaps({ mini, full, fullWrap, coords }) {
     c.strokeStyle = 'rgba(255,255,255,0.6)'; c.lineWidth = 2; c.beginPath(); c.arc(R, R, R - 2, 0, Math.PI * 2); c.stroke();
   }
 
-  function drawFull(me, yaw, marks) {
+  function drawFull(me, yaw, marks, extra) {
     const W = full.width = fullWrap.clientWidth, Hh = full.height = fullWrap.clientHeight, c = full.getContext('2d');
     const fit = Math.min(W, Hh) / PX * view.zoom;
     c.fillStyle = '#1d2a33'; c.fillRect(0, 0, W, Hh);
@@ -147,6 +149,7 @@ export function createMaps({ mini, full, fullWrap, coords }) {
     for (const [d, x, z] of labels) { const [px, py] = place(x, z); c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillText(DISTRICTS[d].name.toUpperCase(), px + 1, py + 1); c.fillStyle = '#f2efe6'; c.fillText(DISTRICTS[d].name.toUpperCase(), px, py); }
     c.font = '500 12px Rajdhani, sans-serif';
     for (const k of ['square', 'station', 'lighthouse']) { const L = LANDMARKS[k], [px, py] = place(L.x, L.z); c.fillStyle = '#fff'; c.fillRect(px - 2, py - 2, 4, 4); c.fillText(L.name, px, py + 11); }
+    if (extra) { c.save(); extra(c, place, fit * S); c.restore(); }
     if (gps && gps.length > 1) { c.strokeStyle = 'rgba(200,90,230,0.95)'; c.lineWidth = 3; c.beginPath(); gps.forEach((p, i) => { const [x, y] = place(p.x, p.z); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke(); }
     for (const m of marks) { if (m.kind === 'enemy') continue; const [x, y] = place(m.x, m.z); pin(c, x, y, m.kind); if (m.label && m.kind === 'mission') { c.fillStyle = '#ffe14d'; c.fillText(m.label, x, y - 16); } }
     if (waypoint) { const [x, y] = place(waypoint.x, waypoint.z); pin(c, x, y, 'waypoint'); }
@@ -181,7 +184,7 @@ export function createMaps({ mini, full, fullWrap, coords }) {
   return {
     // paint a few more chunks of the city picture; true once it is finished
     step(n = 6) { for (let i = 0; i < n && next < WORLD.n * WORLD.n; i++) paintChunk(next++); return ready(); },
-    ready, drawMini, drawFull, setWaypoint, pathTo, route,
+    ready, drawMini, drawFull, setWaypoint, pathTo, route, image: img, toPx, scale: S, view,
     get waypoint() { return waypoint; },
     open(me) { view.open = true; view.x = me.x; view.z = me.z; view.zoom = 2; },
     close() { view.open = false; },

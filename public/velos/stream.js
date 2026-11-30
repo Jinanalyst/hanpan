@@ -47,7 +47,7 @@ export function createStream(scene, { shadows = true } = {}) {
       const group = new THREE.Group();
       group.matrixAutoUpdate = false;
       scene.add(group);
-      e = { cx, cz, k, levels: [null, null, null], shown: -1, want: -1, group, box: new THREE.Box3(new THREE.Vector3(-H + cx * C, -8, -H + cz * C), new THREE.Vector3(-H + (cx + 1) * C, 40, -H + (cz + 1) * C)) };
+      e = { cx, cz, k, levels: [null, null, null], shown: -1, want: -1, group, box: new THREE.Box3(new THREE.Vector3(-H + cx * C, -10, -H + cz * C), new THREE.Vector3(-H + (cx + 1) * C, 40, -H + (cz + 1) * C)) };
       chunks.set(k, e);
     }
     return e;
@@ -174,7 +174,7 @@ function partsGeo(c, lvl) {
     quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [1, 0, 0], col, wu(z1 * -1, -z0, y0, y1));   // east
     quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0], col, wu(z0, z1, y0, y1));    // west
     quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], [0, 1, 0], top, FLAT);                    // top
-    if (y0 > 0.3) quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, -1, 0], rgb(p.c, 0.6), FLAT);
+    if (y0 > 0.3 || y0 < -0.3) quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [0, -1, 0], rgb(p.c, 0.6), FLAT);
   }
   for (const q of c.cyl) {
     if (q.lod < lvl) continue;

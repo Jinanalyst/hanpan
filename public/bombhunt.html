@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>폭탄 사냥 · Velos City · HANPAN</title>
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="velos/velos.css">
+<link rel="stylesheet" href="bombhunt/bombhunt.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./arsenal.js":"./arsenal.js?v=4f1f7c4a1d","./auth.js":"./auth.js?v=197fa231fd","./battle.js":"./battle.js?v=17436565e1","./bombhunt/main.js":"./bombhunt/main.js?v=6f658fb6d2","./character.js":"./character.js?v=c8236872be","./cityscape.js":"./cityscape.js?v=2c2a24ca1c","./cityview.js":"./cityview.js?v=50032dd462","./client.js":"./client.js?v=e374d6a069","./config.js":"./config.js?v=b1766d9f25","./floorplan.js":"./floorplan.js?v=fc4a0d9b12","./front.js":"./front.js?v=c7fd4fa435","./frontkit.js":"./frontkit.js?v=0fec9101e7","./himalaya.js":"./himalaya.js?v=1b09d747dd","./login.js":"./login.js?v=9df2a811dc","./models.js":"./models.js?v=3a8da32c39","./osmcity.js":"./osmcity.js?v=422c6213e0","./osmshop.js":"./osmshop.js?v=1358911b68","./osmstreet.js":"./osmstreet.js?v=7e9f1eecba","./osmtex.js":"./osmtex.js?v=98dec8aae5","./profile.js":"./profile.js?v=1ff1bfca36","./servers.js":"./servers.js?v=ae422a4114","./shared/adpcm.js":"./shared/adpcm.js?v=ddd66263f2","./shared/air.js":"./shared/air.js?v=e5c2bb6d5f","./shared/bombhunt.js":"./shared/bombhunt.js?v=24e4cdecdd","./shared/cities.js":"./shared/cities.js?v=3fc7f158dd","./shared/fronts.js":"./shared/fronts.js?v=73af6b90b5","./shared/game.js":"./shared/game.js?v=a3a036dcef","./shared/gear.js":"./shared/gear.js?v=c6eb912c74","./shared/himalaya.js":"./shared/himalaya.js?v=b6a4d092a5","./shared/landkit.js":"./shared/landkit.js?v=77e2ff4770","./shared/map.js":"./shared/map.js?v=5c538d24a3","./shared/osmgeo.js":"./shared/osmgeo.js?v=772ce58d28","./shared/physics.js":"./shared/physics.js?v=3e6416f38a","./shared/realcities.js":"./shared/realcities.js?v=8c6f214469","./shared/vehicles.js":"./shared/vehicles.js?v=e2f2e09b40","./shared/velos/missions.js":"./shared/velos/missions.js?v=ca0f4efee9","./shared/velos/world.js":"./shared/velos/world.js?v=d0ed86dc89","./shared/weapons.js":"./shared/weapons.js?v=539de8f02f","./soldier.js":"./soldier.js?v=a42487f79a","./soldierglb.js":"./soldierglb.js?v=e948e2ea7b","./store.js":"./store.js?v=af3a2d1803","./studio.js":"./studio.js?v=b48f70dfac","./touch.js":"./touch.js?v=a0a3b7df64","./vehicles.js":"./vehicles.js?v=a22aaf5585","./velos/main.js":"./velos/main.js?v=24f1f9e2b5","./velos/maps.js":"./velos/maps.js?v=c76300722b","./velos/missions.js":"./velos/missions.js?v=f4e5370682","./velos/net.js":"./velos/net.js?v=c285f24de6","./velos/stream.js":"./velos/stream.js?v=093558b041","./vendor/supabase.js":"./vendor/supabase.js?v=b31918687c","./voice.js":"./voice.js?v=0e2d854fd4","./voicelines.js":"./voicelines.js?v=76546a3de3","./winter.js":"./winter.js?v=b286771b77"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" hidden>
+  <div id="top">
+    <div class="side red"><b>레드</b><span class="dots" id="redDots"></span><em id="redKit"></em></div>
+    <div id="clock">15:00</div>
+    <div class="side blue"><em id="blueKit"></em><span class="dots" id="blueDots"></span><b>블루</b></div>
+  </div>
+  <div id="bombLine"></div>
+  <div id="feed"></div>
+  <div id="miniBox"><canvas id="mini" width="220" height="220"></canvas><div class="bars"><div class="bar hp"><i id="hpB"></i></div></div><div id="myFr"></div></div>
+  <div id="district"></div>
+  <div id="cross"><i></i></div>
+  <div id="hitm"></div>
+  <div id="ammo"><span id="wName"></span><b id="ammoN">30</b><span id="resN">/ 150</span></div>
+  <div id="prompt" hidden></div>
+  <div id="prog" hidden><span id="progT"></span><div><i id="progB"></i></div></div>
+  <div id="dfBar" hidden><span id="dfT"></span><div><i id="dfB"></i></div></div>
+  <div id="toasts" role="status"></div>
+  <div id="banner" hidden><b id="banT"></b><span id="banS"></span></div>
+  <div id="edge" hidden><i><b></b></i></div>
+  <div id="net"></div>
+  <div id="stats" hidden></div>
+  <div id="hurt"></div>
+  <div id="downOv" hidden><b>사망</b><span id="downT"></span></div>
+</div>
+
+<div id="scoreOv" class="ov" hidden><div class="card wide"><h2>점수판</h2><div id="scoreBody"></div></div></div>
+
+<div id="mapOv" class="ov" hidden>
+  <div id="mapWrap"><canvas id="fullmap"></canvas></div>
+  <div class="mapBar"><b>폭탄 사냥 · Velos City</b><span>클릭: 웨이포인트 · 우클릭: 지우기 · 휠: 확대 · 드래그: 이동 · M / Esc: 닫기</span><span id="coords"></span></div>
+</div>
+
+<div id="lobbyOv" class="ov" hidden>
+  <div class="card">
+    <p class="kicker">빠른 시작</p>
+    <h2 id="lbTitle">사람을 기다리는 중…</h2>
+    <p id="lbText" class="tag"></p>
+    <div id="lbList"></div>
+    <div id="lbInvite" hidden><label>친구 초대 링크 (같은 팀으로 들어옵니다)</label><div class="row tight"><input id="lbLink" readonly><button id="lbCopy" type="button">복사</button></div></div>
+    <div class="row"><button id="lbLeave" type="button">나가기</button></div>
+  </div>
+</div>
+
+<div id="endOv" class="ov" hidden>
+  <div class="card result">
+    <p class="kicker" id="enWhy"></p>
+    <h1 id="enWin"></h1>
+    <p id="enMvp"></p>
+    <div class="resultBody">
+      <canvas id="enMap" width="460" height="460"></canvas>
+      <div><div id="enTable"></div><p class="small">선: 조각이 움직인 길 (빨강 레드팀 · 파랑 블루팀 · 회색 바닥에 떨어짐). ◇ 처음 숨겨진 곳, ✕ 폭탄.</p></div>
+    </div>
+    <p id="enNext" class="small"></p>
+    <div class="row"><button id="enStay" class="primary" type="button">계속 하기</button><button id="enLeave" type="button">메뉴로</button></div>
+  </div>
+</div>
+
+<div id="menuOv" class="ov">
+  <div class="card">
+    <h1>폭탄 사냥</h1>
+    <p class="tag">벨로스 시티 1.5 km 전역에서 벌이는 4 대 4 온라인 팀전. 도시 어딘가에 폭탄이 설치되고, 열쇠 조각 5개가 상자·차량 트렁크·옥상·금고·지하 통로에 숨겨집니다. 조각 3개로 해체 키트를 만들어 먼저 폭탄을 해체하는 팀이 이깁니다.</p>
+    <p id="partyNote" class="note" hidden></p>
+    <label for="nameIn">이름</label><input id="nameIn" maxlength="16" autocomplete="off" spellcheck="false">
+    <label for="diffIn">봇 난이도</label>
+    <select id="diffIn"><option value="auto">자동 (사람 평균 실력에 맞춤)</option><option value="easy">쉬움</option><option value="normal">보통</option><option value="hard">어려움</option></select>
+    <div class="row"><button id="quick" class="primary" type="button">빠른 시작</button><button id="inviteBtn" type="button">친구 초대 링크 만들기</button><button id="solo" type="button">혼자 봇과 연습</button></div>
+    <div class="row"><label class="check"><input id="shadowIn" type="checkbox" checked> 그림자</label><label class="slider">마우스 감도 <output id="sensOut"></output><input id="sensIn" type="range" min="0.5" max="3" step="0.1"></label></div>
+    <p id="status" role="status"></p>
+    <details><summary>규칙과 조작</summary>
+      <ul>
+        <li>한 판 15분. 폭탄 위치는 처음엔 <b>구역</b>(190 m 칸, 예: 다운타운 D4)만 공개. 30 m 안에 들어가면 보입니다.</li>
+        <li>열쇠 조각 5개가 상자·금고·창고·차량 트렁크·컨테이너·옥상 보관함·지하 사물함에 숨겨져 있습니다. 가까이에서 <b>E를 꾹</b> 눌러 뒤지세요.</li>
+        <li>조각 50 m 안에 들어가면 화면 가장자리에 신호가 깜빡이며 방향을 알려 줍니다. <b>정보원 단말기</b>(청록색)를 해킹(E 4초)하면 가장 가까운 조각의 구역이 공개됩니다.</li>
+        <li>팀이 조각 3개를 가지면 <b>해체 키트</b> 완성: 폭탄 위치가 정확히 표시됩니다. 폭탄 앞에서 E를 10초 누르면 해체. 맞으면 끊기니 팀원이 지켜 주세요.</li>
+        <li>조각을 든 사람이 죽으면 그 자리에 떨어집니다(밟으면 주움). 조각을 들고 있으면 30초마다 상대 팀 지도에 위치가 잠깐 보입니다.</li>
+        <li>15분 안에 아무도 못 하면 폭탄이 터지고, 조각을 더 많이 가진 팀이 이깁니다. 죽으면 10초 뒤 팀 기지에서 부활, 기지에서는 탄약이 채워집니다.</li>
+        <li><b>WASD</b> 이동 · <b>Shift</b> 달리기 · <b>Space</b> 점프 · <b>C</b> 앉기 · <b>마우스</b> 조준 · <b>좌클릭</b> 사격 · <b>우클릭</b> 정조준 · <b>R</b> 재장전 · <b>1 / 2</b> 무기 · <b>E</b> 사용(문, 리프트, 지하 통로 입구도) · <b>M</b> 지도 · <b>Tab</b> 점수판 · <b>F3</b> 성능</li>
+      </ul>
+    </details>
+    <div class="row"><a class="btn" href="velos.html">벨로스 시티 (오픈월드)</a><a class="btn" href="index.html">HANPAN 메인</a></div>
+  </div>
+</div>
+
+<script type="module">import './bombhunt/main.js';</script>
+</body>
+</html>

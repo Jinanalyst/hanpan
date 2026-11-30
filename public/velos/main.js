@@ -306,7 +306,7 @@ function updatePlayer(dt, t) {
   const speed = me.cr ? PHYS.crouch : aiming ? PHYS.ads + 0.6 : run ? 8.2 : PHYS.walk;
   if (K.Space && me.ground) { me.vy = PHYS.jump; me.ground = false; if (me.cr) me.cr = 0; }
   moveBody(me, ix, iz, speed, dt);
-  if (me.y < -3) { hurt(200); return; }
+  if (me.y < -12) { hurt(200); return; }   // tunnels lie 7 m down
   // turn the body: toward the camera when aiming or shooting, toward the walking direction otherwise
   const want = aiming || firing || t < nextFire + 0.5 ? camYaw : l > 0.1 ? Math.atan2(-ix, -iz) : me.yaw;
   let dy = want - me.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); me.yaw += dy * Math.min(1, dt * (aiming ? 20 : 10));
@@ -327,7 +327,8 @@ function updateCamera(dt) {
   const to = [piv[0] - d[0] * camDist + rx * side, piv[1] - d[1] * camDist + 0.15, piv[2] - d[2] * camDist + rz * side];
   const v = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], L = Math.hypot(...v), n = v.map(x => x / L);
   const hit = rayWorld(from, n, L + 0.3), k = Math.max(0.25, Math.min(L, hit - 0.3));
-  cam.position.set(from[0] + n[0] * k, Math.max(from[1] + n[1] * k, heightAt(from[0] + n[0] * k, from[2] + n[2] * k) + 0.3), from[2] + n[2] * k);
+  const cy = from[1] + n[1] * k;
+  cam.position.set(from[0] + n[0] * k, from[1] < -1 ? cy : Math.max(cy, heightAt(from[0] + n[0] * k, from[2] + n[2] * k) + 0.3), from[2] + n[2] * k);   // in a tunnel the ceiling already holds the camera down
   cam.rotation.set(camPitch, camYaw, 0);
   const fov = aiming ? 52 : 70;
   if (Math.abs(cam.fov - fov) > 0.1) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 12); cam.updateProjectionMatrix(); }
